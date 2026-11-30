@@ -474,7 +474,8 @@ class ApplicationTranslationTest final : public QObject {
             if (action == QLatin1String(ShortcutAction::MainWindowOpenFile)) {
                 auto* key = qobject_cast<KeySequencePresenter*>(table->cellWidget(row, 1));
                 QVERIFY(key);
-                QCOMPARE(key->keySequence(), QString("Ctrl+Alt+O"));
+                QCOMPARE(QKeySequence(key->keySequence(), QKeySequence::NativeText),
+                         QKeySequence(QStringLiteral("Ctrl+Alt+O"), QKeySequence::PortableText));
                 foundOpenFile = true;
             }
         }

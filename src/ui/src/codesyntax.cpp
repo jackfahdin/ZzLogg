@@ -241,7 +241,10 @@ void CodeSyntax::processBatch()
     QElapsedTimer budget;
     budget.start();
     bool visibleChanged = false;
-    for ( int batch = 0; batch < 32 && budget.elapsed() < 3 && !d->pending.empty(); ++batch ) {
+    // Bound GUI work by elapsed time, not a tiny fixed line count. Distant
+    // requests must replay preceding syntax states; yielding every 32 cheap
+    // lines makes timer/event-loop latency dominate large-file highlighting.
+    while ( budget.elapsed() < 3 && !d->pending.empty() ) {
         const quint64 target = *d->pending.begin();
         if ( target >= d->lineCount() || target >= d->plainFrom ) {
             d->pending.erase( d->pending.begin() );

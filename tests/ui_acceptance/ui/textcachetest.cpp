@@ -1,8 +1,8 @@
 #include <QtTest>
+#include "../../testsupport/canonicaltemporarydir.h"
 #include <QLabel>
 #include <QScrollBar>
 #include <QStatusBar>
-#include <QTemporaryDir>
 #include <QFile>
 #include <QScopeGuard>
 #include <QToolButton>
@@ -39,7 +39,7 @@ protected:
 
 class TextCacheTest final : public QObject {
     Q_OBJECT
-    QTemporaryDir root_;
+    CanonicalTemporaryDir root_;
     std::unique_ptr<LogData> data_;
     QuickFindPattern pattern_;
     std::unique_ptr<AbstractLogView> view_;
@@ -88,7 +88,14 @@ private Q_SLOTS:
         QVERIFY(root_.isValid());
         QVERIFY(StorageContext::install({StorageMode::CustomDirectory, root_.path(),
             root_.filePath("storage.ini"), true}));
-        Configuration::getSynced().setUseTextWrap(false);
+        auto& config = Configuration::getSynced();
+        config.setUseTextWrap(false);
+#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
+        // Match the other file-backed UI tests: rapid fixture writes can be
+        // coalesced or missed by the native watcher. Exercise polling too.
+        config.setPollingEnabled(true);
+        config.setPollIntervalMs(1000);
+#endif
         HighlighterSetCollection::getSynced();
     }
     void init() {
