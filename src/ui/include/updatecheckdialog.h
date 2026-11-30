@@ -1,6 +1,5 @@
 #pragma once
 #include <QDialog>
-#include <QDateTime>
 #include <QElapsedTimer>
 #include <QTimer>
 #include "zzlogg/updateqt/updateservice.h"
@@ -55,8 +54,7 @@ private:
     QElapsedTimer downloadSpeedSample_;
     qint64 downloadSampleBytes_=0;
     double downloadBytesPerSecond_=0;
-    QDateTime checkedAt_;
-    QLabel *identity_, *status_, *version_, *details_, *hint_, *downloadStatus_;
+    QLabel *identity_, *status_, *version_, *hint_, *downloadStatus_;
     ZzFluentUI::ZzInfoBar* notice_;
     ZzFluentUI::ZzProgressRing* checking_;
     QScrollArea* bodyScroll_;

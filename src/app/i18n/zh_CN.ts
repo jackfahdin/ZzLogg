@@ -2853,10 +2853,6 @@ Channel: %2</source>
         <translation>无法保存更新状态，未接受本次更新。</translation>
     </message>
     <message>
-        <source>Last check: %1</source>
-        <translation>上次检查：%1</translation>
-    </message>
-    <message>
         <source>Release version: %1</source>
         <translation>发布版本：%1</translation>
     </message>

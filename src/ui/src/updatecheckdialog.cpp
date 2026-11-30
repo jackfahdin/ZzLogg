@@ -190,8 +190,6 @@ UpdateCheckDialog::UpdateCheckDialog(QWidget* parent):QDialog(parent)
             QDesktopServices::openUrl(QUrl::fromLocalFile(installationLogPath_));
     });
     content->addWidget(openLog_,0,Qt::AlignLeft);
-    details_=label(body,"updateDetails");
-    content->addWidget(details_);
 
     auto* footer=new QHBoxLayout;
     footer->setSpacing(10);
@@ -233,7 +231,7 @@ UpdateCheckDialog::UpdateCheckDialog(QWidget* parent):QDialog(parent)
         refresh();
     });
 
-    for(auto* muted:{identity_,details_,hint_,downloadStatus_})
+    for(auto* muted:{identity_,hint_,downloadStatus_})
         muted->setForegroundRole(QPalette::PlaceholderText);
     resize(640,300);
     refresh();
@@ -251,7 +249,6 @@ UpdateCheckDialog::~UpdateCheckDialog()
 void UpdateCheckDialog::setSnapshot(const CheckSnapshot& snapshot)
 {
     snapshot_=snapshot;
-    checkedAt_=snapshot.checkedAt>0 ? QDateTime::fromSecsSinceEpoch(snapshot.checkedAt) : QDateTime{};
     updateExecutionAvailable_=false;
     refresh();
 }
@@ -340,9 +337,6 @@ void UpdateCheckDialog::refresh()
     }
     status_->setText(checkError ? tr("Unable to check for updates") : text);
 
-    QStringList meta;
-    if(checkedAt_.isValid())
-        meta.append(tr("Last check: %1").arg(QLocale().toString(checkedAt_.toLocalTime(),QLocale::ShortFormat)));
     QString notes;
     if(hasReleaseInfo) {
         const auto& release=snapshot_.release->manifest();
@@ -364,8 +358,6 @@ void UpdateCheckDialog::refresh()
                 dataSize(qint64(artifact.size))));
         }
     }
-    details_->setText(meta.join(QStringLiteral("  ·  ")));
-    details_->setVisible(!meta.isEmpty());
     refreshNotes(notes);
     const bool hasNotes=hasReleaseInfo && !notes.trimmed().isEmpty();
     notes_->setVisible(hasNotes);

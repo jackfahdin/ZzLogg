@@ -2853,10 +2853,6 @@ Channel: %2</translation>
         <translation>Unable to save update state. No update has been accepted.</translation>
     </message>
     <message>
-        <source>Last check: %1</source>
-        <translation>Last check: %1</translation>
-    </message>
-    <message>
         <source>Release version: %1</source>
         <translation>Release version: %1</translation>
     </message>

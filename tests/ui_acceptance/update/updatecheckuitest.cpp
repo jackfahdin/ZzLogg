@@ -415,18 +415,6 @@ private Q_SLOTS:
         QSignalSpy requested(&window,SIGNAL(checkUpdatesRequested()));
         action->trigger(); QCOMPARE(requested.count(),1);
     }
-    void displayChangesDoNotInventCheckTime() {
-        UpdateCheckDialog dialog;
-        CheckSnapshot snapshot{CheckStatus::UpToDate,Channel::Stable,{},{},true};
-        snapshot.checkedAt=1800000000;
-        dialog.setSnapshot(snapshot);
-        auto* details=dialog.findChild<QLabel*>("updateDetails");
-        QVERIFY(details->text().contains(QLocale().toString(QDateTime::fromSecsSinceEpoch(1800000000).toLocalTime(),QLocale::ShortFormat)));
-        const auto text=details->text(); snapshot.presentToUser=false; dialog.setSnapshot(snapshot);
-        QCOMPARE(details->text(),text);
-        dialog.setSnapshot({CheckStatus::Idle,Channel::Preview});
-        QVERIFY(details->text().isEmpty());
-    }
     void applyCancelAndImmediateCheckRespectSavedChannel() {
         auto& config=Configuration::get();
         config.setUpdateChannel("stable"); config.setVersionCheckingEnabled(true); config.save();
@@ -656,7 +644,6 @@ private Q_SLOTS:
                     else if(state=="error") dialog.setSnapshot({CheckStatus::NetworkError,Channel::Stable,{},{},true});
                     else {
                         auto snapshot=availableRelease(payload);
-                        snapshot.checkedAt=QDateTime(QDate(2026,11,30),QTime(15,30)).toSecsSinceEpoch();
                         dialog.setSnapshot(snapshot);
                         if(state=="downloading") dialog.setDownloadSnapshot({DownloadStatus::Downloading,32500000,80000000});
                         if(state=="verified") dialog.setDownloadSnapshot({DownloadStatus::Verified,80000000,80000000,{},"cache/package"});
