@@ -594,7 +594,9 @@ void MainWindow::createActions()
     signalMux_.connect( reloadAction, SIGNAL( triggered() ), SLOT( reload() ) );
 
     stopAction = new QAction( tr( action::stopText ), this );
-    stopAction->setEnabled( true );
+    stopAction->setObjectName( QStringLiteral( "cancelFileLoadingAction" ) );
+    stopAction->setEnabled( false );
+    stopAction->setVisible( false );
     signalMux_.connect( stopAction, SIGNAL( triggered() ), SLOT( stopLoading() ) );
 
     optionsAction = new QAction( tr( action::optionsText ), this );
@@ -1198,14 +1200,15 @@ void MainWindow::updateLoadingProgress( int progress )
 {
     LOG_DEBUG << "Loading progress: " << progress;
 
-    // Zero is still a loading state owned by the current document. Completion
-    // is reported separately through loadingFinished().
-    if ( progress >= 0 && progress < 100 ) {
+    // Both zero and 100% still belong to the loading document. Completion
+    // is reported separately through loadingFinished(), including on tab switches.
+    if ( progress >= 0 && progress <= 100 ) {
         infoDisplayState_ = InfoDisplayState::Loading;
         loadingProgress_ = progress;
         updateInfoLine();
 
         stopAction->setEnabled( true );
+        stopAction->setVisible( true );
         reloadAction->setEnabled( false );
     }
 }
@@ -1217,13 +1220,14 @@ void MainWindow::handleLoadingFinished( LoadingStatus status )
     // No file is loading
     loadingFileName.clear();
     infoDisplayState_ = InfoDisplayState::Normal;
+    stopAction->setEnabled( false );
+    stopAction->setVisible( false );
 
     if ( status == LoadingStatus::Successful ) {
         updateInfoLine();
 
         infoLine->hideGauge();
         showInfoLabels( true );
-        stopAction->setEnabled( false );
         reloadAction->setEnabled( true );
 
         lineNumberHandler( 0_lnum, LinesCount( 0 ), LineColumn( 0 ), LineLength( 0 ) );
@@ -1278,6 +1282,8 @@ void MainWindow::currentDocumentChanged( CrawlerWidget* crawler_widget )
     }
     else {
         // No tab left
+        stopAction->setEnabled( false );
+        stopAction->setVisible( false );
         infoLine->hideGauge();
         infoLine->clear();
         showInfoLabels( false );

@@ -1858,8 +1858,8 @@ nand  两者不同时匹配；nor  两者都不匹配
     </message>
     <message>
         <location filename="../../settings/src/shortcuts.cpp" line="281"/>
-        <source>Stop file loading</source>
-        <translation>停止正在加载的文件</translation>
+        <source>Cancel file loading</source>
+        <translation>取消文件加载</translation>
     </message>
     <message>
         <location filename="../../settings/src/shortcuts.cpp" line="295"/>
@@ -2485,8 +2485,8 @@ nand  两者不同时匹配；nor  两者都不匹配
     </message>
     <message>
         <location filename="../../ui/src/mainwindowtext.cpp" line="68"/>
-        <source>&amp;Stop</source>
-        <translation>停止(&amp;S)</translation>
+        <source>Cancel file loading</source>
+        <translation>取消文件加载</translation>
     </message>
     <message>
         <location filename="../../ui/src/mainwindowtext.cpp" line="69"/>

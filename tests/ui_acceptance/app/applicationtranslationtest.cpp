@@ -122,6 +122,11 @@ struct CrawlerWidget::access_by<ApplicationTranslationCrawlerAccess> {
         Q_EMIT crawler.logData_->loadingProgressed( progress );
     }
 
+    static void publishLoadingFinished( CrawlerWidget& crawler, LoadingStatus status )
+    {
+        Q_EMIT crawler.logData_->loadingFinished( status );
+    }
+
     static void publishActiveSearchProgress( CrawlerWidget& crawler, LinesCount matches,
                                              int progress )
     {
@@ -1422,6 +1427,11 @@ void ApplicationTranslationTest::resendsPerDocumentLoadingStateAfterTabSwitchAnd
 
     auto session = std::make_shared<Session>();
     MainWindow window{ WindowSession{ session, QStringLiteral( "per-document-loading" ), 0 }, UiThemeContext{testTheme()} };
+    auto* cancelLoading = window.findChild<QAction*>( QStringLiteral( "cancelFileLoadingAction" ) );
+    QVERIFY( cancelLoading );
+    QVERIFY( !cancelLoading->isVisible() );
+    QVERIFY( !cancelLoading->isEnabled() );
+    QCOMPARE( cancelLoading->toolTip(), QStringLiteral( "Cancel file loading" ) );
     window.show();
     window.loadFileNonInteractive( firstPath );
     window.loadFileNonInteractive( secondPath );
@@ -1439,21 +1449,26 @@ void ApplicationTranslationTest::resendsPerDocumentLoadingStateAfterTabSwitchAnd
     QVERIFY( secondCrawler );
     QTRY_VERIFY_WITH_TIMEOUT( TranslationCrawlerAccess::loadingFinished( *firstCrawler ), 5000 );
     QTRY_VERIFY_WITH_TIMEOUT( TranslationCrawlerAccess::loadingFinished( *secondCrawler ), 5000 );
+    QVERIFY( !cancelLoading->isVisible() );
 
     documentTabs->setCurrentIndex( 0 );
     QCoreApplication::processEvents();
     QSignalSpy firstProgress{ firstCrawler, &CrawlerWidget::loadingProgressed };
     TranslationCrawlerAccess::publishLoadingProgress( *firstCrawler, 23 );
     QCOMPARE( firstProgress.count(), 1 );
+    QVERIFY( cancelLoading->isVisible() );
+    QVERIFY( cancelLoading->isEnabled() );
     QTRY_COMPARE( mainInfoLine->text(),
                   QDir::toNativeSeparators( firstPath )
                       + QStringLiteral( " - Indexing lines... (23 %)" ) );
 
     documentTabs->setCurrentIndex( 1 );
     QCoreApplication::processEvents();
+    QVERIFY( !cancelLoading->isVisible() );
     QSignalSpy secondProgress{ secondCrawler, &CrawlerWidget::loadingProgressed };
     TranslationCrawlerAccess::publishLoadingProgress( *secondCrawler, 0 );
     QCOMPARE( secondProgress.count(), 1 );
+    QVERIFY( cancelLoading->isVisible() );
     QTRY_COMPARE_WITH_TIMEOUT( mainInfoLine->text(),
                                QDir::toNativeSeparators( secondPath )
                                    + QStringLiteral( " - Indexing lines... (0 %)" ),
@@ -1476,6 +1491,29 @@ void ApplicationTranslationTest::resendsPerDocumentLoadingStateAfterTabSwitchAnd
     QTRY_COMPARE( mainInfoLine->text(),
                   QDir::toNativeSeparators( secondPath )
                       + QStringLiteral( " - 正在索引行... (0 %)" ) );
+    QCOMPARE( cancelLoading->toolTip(), QStringLiteral( "取消文件加载" ) );
+    QCOMPARE( MainWindow::installLanguage( QStringLiteral( "zh_TW" ) ), 0 );
+    QCoreApplication::sendPostedEvents();
+    QCoreApplication::processEvents();
+    QCOMPARE( cancelLoading->toolTip(), QStringLiteral( "取消檔案載入" ) );
+
+    // A final 100% progress signal is still cancellable until completion arrives.
+    TranslationCrawlerAccess::publishLoadingProgress( *secondCrawler, 100 );
+    documentTabs->setCurrentIndex( 0 );
+    TranslationCrawlerAccess::publishLoadingFinished( *firstCrawler, LoadingStatus::Successful );
+    QVERIFY( !cancelLoading->isVisible() );
+    QVERIFY( !cancelLoading->isEnabled() );
+    documentTabs->setCurrentIndex( 1 );
+    QVERIFY( cancelLoading->isVisible() );
+    TranslationCrawlerAccess::publishLoadingFinished( *secondCrawler, LoadingStatus::Interrupted );
+    QCOMPARE( documentTabs->count(), 1 );
+    QVERIFY( !cancelLoading->isVisible() );
+    TranslationCrawlerAccess::publishLoadingProgress( *firstCrawler, 0 );
+    QVERIFY( cancelLoading->isVisible() );
+    Q_EMIT documentTabs->tabCloseRequested( 0 );
+    QCOMPARE( documentTabs->count(), 0 );
+    QVERIFY( !cancelLoading->isVisible() );
+    QVERIFY( !cancelLoading->isEnabled() );
 }
 
 void ApplicationTranslationTest::retranslatesExistingMainWindowChromeWithoutChangingDocumentState()

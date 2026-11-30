@@ -1858,8 +1858,8 @@ Lines containing error but not debug.</translation>
     </message>
     <message>
         <location filename="../../settings/src/shortcuts.cpp" line="281"/>
-        <source>Stop file loading</source>
-        <translation>Stop file loading</translation>
+        <source>Cancel file loading</source>
+        <translation>Cancel file loading</translation>
     </message>
     <message>
         <location filename="../../settings/src/shortcuts.cpp" line="295"/>
@@ -2485,8 +2485,8 @@ Lines containing error but not debug.</translation>
     </message>
     <message>
         <location filename="../../ui/src/mainwindowtext.cpp" line="68"/>
-        <source>&amp;Stop</source>
-        <translation>&amp;Stop</translation>
+        <source>Cancel file loading</source>
+        <translation>Cancel file loading</translation>
     </message>
     <message>
         <location filename="../../ui/src/mainwindowtext.cpp" line="69"/>

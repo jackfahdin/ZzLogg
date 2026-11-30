@@ -278,7 +278,7 @@ const ShortcutAction::ShortcutList& ShortcutAction::defaultShortcutList()
         {
             MainWindowStop,
             {
-                QT_TRANSLATE_NOOP( "ShortcutAction", "Stop file loading" ),
+                QT_TRANSLATE_NOOP( "ShortcutAction", "Cancel file loading" ),
                 QStringList{ getKeyBindings( QKeySequence::Cancel ) },
             },
         },
