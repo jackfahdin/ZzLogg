@@ -153,11 +153,6 @@ UpdateCheckDialog::UpdateCheckDialog(QWidget* parent):QDialog(parent)
     auto* notesLayout=new QVBoxLayout(notesFrame_);
     notesLayout->setContentsMargins(18,16,12,12);
     notesLayout->setSpacing(8);
-    notesTitle_=label(notesFrame_,"updateNotesTitle");
-    auto sectionFont=notesTitle_->font();
-    sectionFont.setWeight(QFont::DemiBold);
-    notesTitle_->setFont(sectionFont);
-    notesLayout->addWidget(notesTitle_);
     notes_=new ReleaseNotesBrowser(notesFrame_);
     notes_->setReadOnly(true);
     notes_->setObjectName("updateNotes");
@@ -323,7 +318,6 @@ void UpdateCheckDialog::refresh()
         || snapshot_.status==CheckStatus::VerificationFailed || snapshot_.status==CheckStatus::StateInvalid
         || snapshot_.status==CheckStatus::StateBusy || snapshot_.status==CheckStatus::StateWriteFailed;
     checking_->setVisible(checking);
-    notesTitle_->setText(tr("What's new"));
     version_->setText(kloggVersion());
     identity_->setText(tr("%1 channel").arg(channel));
 
@@ -357,7 +351,12 @@ void UpdateCheckDialog::refresh()
         version_->setText(QStringLiteral("%1  →  %2").arg(kloggVersion(),version));
         const auto language=Configuration::get().language();
         const size_t index=language=="zh_CN" ? 1 : language=="zh_TW" ? 2 : 0;
-        notes=QString::fromStdString(release.notes[index]);
+        notes=QString::fromStdString(release.notes[index]).trimmed();
+        // The release feed repeats its version as the first Markdown heading.
+        // It is already shown above the card; keep the actual change sections.
+        const auto firstLineEnd=notes.indexOf(QChar('\n'));
+        if(notes.left(firstLineEnd).trimmed()==QStringLiteral("## [%1]").arg(version))
+            notes=firstLineEnd<0 ? QString{} : notes.mid(firstLineEnd+1).trimmed();
         if(snapshot_.decision && snapshot_.decision->artifact) {
             const auto& artifact=*snapshot_.decision->artifact;
             identity_->setText(tr("%1 channel · %2 · %3").arg(channel,

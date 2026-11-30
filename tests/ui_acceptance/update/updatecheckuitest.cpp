@@ -61,7 +61,7 @@ private Q_SLOTS:
         QVERIFY(image.save(imagePath));
         const auto imageUrl=QUrl::fromLocalFile(imagePath);
         auto payload=update_fixture::payload();
-        payload["notes"]["en"]="### Fixes\n\n- **Startup** is faster\n- Preserve `settings`\n\n"
+        payload["notes"]["en"]="## [26.10.00]\n\n### Fixes\n\n- **Startup** is faster\n- Preserve `settings`\n\n"
             "<b>Literal HTML</b>\n\n![remote](https://example.invalid/pixel.png)\n\n";
         payload["notes"]["en"]=payload["notes"]["en"].get<std::string>()
             +"![local]("+imageUrl.toString().toStdString()+")";
@@ -71,6 +71,7 @@ private Q_SLOTS:
         auto* notes=dialog.findChild<QTextBrowser*>("updateNotes");
         QVERIFY(notes);
         QCOMPARE(notes->document()->firstBlock().text(),QString("Fixes"));
+        QVERIFY(dialog.findChild<QLabel*>("updateVersion")->text().contains("26.10.00"));
         QVERIFY(notes->document()->firstBlock().blockFormat().headingLevel()>0);
         QVERIFY(notes->document()->firstBlock().next().textList());
         QVERIFY(notes->toPlainText().contains("<b>Literal HTML</b>"));

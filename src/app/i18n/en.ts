@@ -2953,10 +2953,6 @@ Channel: %2</translation>
         <translation>Open installation log</translation>
     </message>
     <message>
-        <source>What's new</source>
-        <translation>What's new</translation>
-    </message>
-    <message>
         <source>Unable to check for updates</source>
         <translation>Unable to check for updates</translation>
     </message>

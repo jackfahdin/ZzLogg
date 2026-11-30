@@ -56,7 +56,7 @@ private:
     qint64 downloadSampleBytes_=0;
     double downloadBytesPerSecond_=0;
     QDateTime checkedAt_;
-    QLabel *identity_, *status_, *version_, *details_, *hint_, *downloadStatus_, *notesTitle_;
+    QLabel *identity_, *status_, *version_, *details_, *hint_, *downloadStatus_;
     ZzFluentUI::ZzInfoBar* notice_;
     ZzFluentUI::ZzProgressRing* checking_;
     QScrollArea* bodyScroll_;

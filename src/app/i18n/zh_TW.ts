@@ -2953,10 +2953,6 @@ Channel: %2</source>
         <translation>開啟安裝日誌</translation>
     </message>
     <message>
-        <source>What's new</source>
-        <translation>更新內容</translation>
-    </message>
-    <message>
         <source>Unable to check for updates</source>
         <translation>暫時無法檢查更新</translation>
     </message>
