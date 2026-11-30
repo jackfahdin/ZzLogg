@@ -12,6 +12,8 @@
 #include <QTextList>
 #include <QScrollBar>
 #include <QLocale>
+#include <QScopeGuard>
+#include <QRegularExpression>
 #include <QTranslator>
 #include <QDialogButtonBox>
 #include <QScreen>
@@ -174,20 +176,26 @@ private Q_SLOTS:
     }
     // Progress must not overflow and active downloads must block skip/duplicate actions.
     void downloadProgressAndRetryStates() {
+        const auto locale=QLocale();
+        const auto restoreLocale=qScopeGuard([&] { QLocale::setDefault(locale); });
+        QLocale::setDefault(QLocale::c());
         UpdateCheckDialog dialog; dialog.setSnapshot(availableRelease());
-        dialog.setDownloadSnapshot({DownloadStatus::Downloading,25,100});
+        dialog.setDownloadSnapshot({DownloadStatus::Downloading,12'500'000,80'000'000});
         auto* progress=dialog.findChild<QProgressBar*>("updateDownloadProgress");
-        QVERIFY(progress); QCOMPARE(progress->value(),25);
+        QVERIFY(progress); QCOMPARE(progress->value(),15);
         auto* download=dialog.findChild<QPushButton*>("updateDownload");
         QVERIFY(!download->isEnabled());
         QVERIFY(!dialog.findChild<QPushButton*>("updateSkip")->isEnabled());
         auto* status=dialog.findChild<QLabel*>("updateDownloadStatus");
-        QVERIFY(status->text().contains("25 bytes / 100 bytes · 25%"));
+        QVERIFY(status->text().contains("12.50 / 80.00 MB · 15.63% · 0.00 MB/s"));
         QSignalSpy cancelled(&dialog,&UpdateCheckDialog::downloadCancelRequested);
         dialog.findChild<QPushButton*>("updateCancel")->click(); QCOMPARE(cancelled.count(),1);
         dialog.setDownloadSnapshot({DownloadStatus::Downloading,3'000'000'000,4'000'000'000});
-        QCOMPARE(progress->value(),75); QVERIFY(status->text().contains("3.0 GB / 4.0 GB"));
+        QCOMPARE(progress->value(),75); QVERIFY(status->text().contains("3000.00 / 4000.00 MB · 75.00%"));
         dialog.setDownloadSnapshot({DownloadStatus::Downloading,0,0}); QCOMPARE(progress->maximum(),0);
+        QVERIFY(status->text().contains("0.00 MB received · 0.00 MB/s"));
+        dialog.setDownloadSnapshot({DownloadStatus::Downloading,25,100});
+        QVERIFY(status->text().contains("0.00 / 0.00 MB · 25.00%"));
         for(auto terminal:{DownloadStatus::Failed,DownloadStatus::Cancelled}) {
             dialog.setDownloadSnapshot({terminal,0,0,DownloadError::Network});
             QVERIFY(download->isEnabled()); QVERIFY(!dialog.findChild<QPushButton*>("updateCancel")->isEnabled());
@@ -195,8 +203,57 @@ private Q_SLOTS:
         }
         dialog.setDownloadSnapshot({DownloadStatus::Verified,100,100,{},"cache/package"});
         QCOMPARE(progress->value(),100); QVERIFY(!download->isEnabled());
-        QCOMPARE(status->text(),QString("Download verified.\n100 bytes / 100 bytes · 100%"));
+        QCOMPARE(status->text(),QString("Download verified.\n0.00 / 0.00 MB · 100.00%"));
         dialog.setDownloadSnapshot({DownloadStatus::Unavailable}); QVERIFY(!download->isEnabled());
+    }
+    void downloadSpeedTracksRecentBytesAndResets() {
+        const auto locale=QLocale();
+        const auto restoreLocale=qScopeGuard([&] { QLocale::setDefault(locale); });
+        QLocale::setDefault(QLocale::c());
+        UpdateCheckDialog dialog; dialog.setSnapshot(availableRelease());
+        auto* status=dialog.findChild<QLabel*>("updateDownloadStatus");
+        QVERIFY(status);
+        const auto speed=[&] {
+            const auto match=QRegularExpression("([0-9]+\\.[0-9]{2}) MB/s$").match(status->text());
+            return match.hasMatch() ? match.captured(1).toDouble() : -1.0;
+        };
+        dialog.setDownloadSnapshot({DownloadStatus::Downloading,0,10'000'000});
+        QCOMPARE(speed(),0.0);
+        dialog.setDownloadSnapshot({DownloadStatus::Downloading,1'000'000,10'000'000});
+        QTRY_VERIFY_WITH_TIMEOUT(speed()>0.0,10000);
+        QVERIFY(speed()<10.0); // About 1 MB/s, not bytes/s or MB/ms.
+        // No further network callbacks: the timer must clear stale speed.
+        QTRY_COMPARE_WITH_TIMEOUT(speed(),0.0,10000);
+        dialog.setDownloadSnapshot({DownloadStatus::Downloading,2'000'000,10'000'000});
+        QTRY_VERIFY_WITH_TIMEOUT(speed()>0.0,10000);
+        dialog.setDownloadSnapshot({DownloadStatus::Cancelled});
+        QVERIFY(!status->text().contains("MB/s"));
+        dialog.setDownloadSnapshot({DownloadStatus::Downloading,0,10'000'000});
+        QCOMPARE(speed(),0.0);
+        dialog.setDownloadSnapshot({DownloadStatus::Downloading,1'000'000,10'000'000});
+        QTRY_VERIFY_WITH_TIMEOUT(speed()>0.0,10000);
+        dialog.setDownloadSnapshot({DownloadStatus::Downloading,0,10'000'000});
+        QCOMPARE(speed(),0.0);
+        dialog.setDownloadSnapshot({DownloadStatus::Verified,10'000'000,10'000'000});
+        QVERIFY(!status->text().contains("MB/s"));
+        QVERIFY(status->text().contains("10.00 / 10.00 MB · 100.00%"));
+    }
+    void downloadMegabytesAreTranslated() {
+        const auto locale=QLocale();
+        const auto restoreLocale=qScopeGuard([&] { QLocale::setDefault(locale); });
+        QLocale::setDefault(QLocale::c());
+        const QStringList languages{"en","zh_CN","zh_TW"};
+        const QStringList received{"1.25 MB received","已下载 1.25 MB","已下載 1.25 MB"};
+        for(int i=0;i<languages.size();++i) {
+            QTranslator translator;
+            QVERIFY(translator.load(QString(ZZLOGG_UI_QM_DIR)+"/"+languages[i]+".qm"));
+            qApp->installTranslator(&translator);
+            UpdateCheckDialog dialog; dialog.setSnapshot(availableRelease());
+            dialog.setDownloadSnapshot({DownloadStatus::Downloading,1'250'000,0});
+            const auto text=dialog.findChild<QLabel*>("updateDownloadStatus")->text();
+            QVERIFY2(text.contains(received[i]+" · 0.00 MB/s"),qPrintable(text));
+            qApp->removeTranslator(&translator);
+        }
     }
     // Network progress must preserve the user's place/selection in the release notes.
     void progressPreservesReleaseNotesSelection() {
@@ -205,7 +262,7 @@ private Q_SLOTS:
             +QString("- Preserve **reader position** while downloading.\n").repeated(120)).toStdString();
         Configuration::get().setLanguage("en");
         UpdateCheckDialog dialog; dialog.setSnapshot(availableRelease(payload));
-        dialog.setDownloadSnapshot({DownloadStatus::Downloading,25,100});
+        dialog.setDownloadSnapshot({DownloadStatus::Downloading,25'000'000,100'000'000});
         dialog.show();
         QCoreApplication::processEvents();
         auto* notes=dialog.findChild<QTextBrowser*>("updateNotes");
@@ -216,8 +273,10 @@ private Q_SLOTS:
         QVERIFY(notes->verticalScrollBar()->maximum()>0);
         notes->verticalScrollBar()->setValue(notes->verticalScrollBar()->maximum()/2);
         const auto position=notes->verticalScrollBar()->value();
-        dialog.setDownloadSnapshot({DownloadStatus::Downloading,35,100});
+        dialog.setDownloadSnapshot({DownloadStatus::Downloading,35'000'000,100'000'000});
         QCoreApplication::processEvents();
+        auto* status=dialog.findChild<QLabel*>("updateDownloadStatus");
+        QTRY_VERIFY_WITH_TIMEOUT(!status->text().endsWith(" · 0.00 MB/s"),10000);
         QCOMPARE(notes->textCursor().selectedText(),QString("Test"));
         QCOMPARE(notes->verticalScrollBar()->value(),position);
     }

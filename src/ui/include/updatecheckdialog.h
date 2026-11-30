@@ -1,6 +1,8 @@
 #pragma once
 #include <QDialog>
 #include <QDateTime>
+#include <QElapsedTimer>
+#include <QTimer>
 #include "zzlogg/updateqt/updateservice.h"
 #include "zzlogg/updateqt/updatedownloadservice.h"
 class QLabel;
@@ -49,6 +51,10 @@ private:
     QString installationLogPath_;
     zzlogg::updateqt::CheckSnapshot snapshot_;
     zzlogg::updateqt::DownloadSnapshot downloadSnapshot_;
+    QTimer downloadSpeedTimer_;
+    QElapsedTimer downloadSpeedSample_;
+    qint64 downloadSampleBytes_=0;
+    double downloadBytesPerSecond_=0;
     QDateTime checkedAt_;
     QLabel *identity_, *status_, *version_, *details_, *hint_, *downloadStatus_, *notesTitle_;
     ZzFluentUI::ZzInfoBar* notice_;

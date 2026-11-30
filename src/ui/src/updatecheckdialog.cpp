@@ -76,8 +76,11 @@ protected:
     }
 };
 
+QString megabytes(qint64 bytes) {
+    return QLocale().toString(double(std::max(qint64(0),bytes))/1'000'000.0,'f',2);
+}
 QString dataSize(qint64 bytes) {
-    return QLocale().formattedDataSize(std::max(qint64(0),bytes),1,QLocale::DataSizeSIFormat);
+    return QStringLiteral("%1 MB").arg(megabytes(bytes));
 }
 
 ZzFluentUI::ZzPushButton* button(QWidget* parent, const char* name,
@@ -224,6 +227,17 @@ UpdateCheckDialog::UpdateCheckDialog(QWidget* parent):QDialog(parent)
     connect(skip_,&QPushButton::clicked,this,&UpdateCheckDialog::skipRequested);
     connect(later_,&QPushButton::clicked,this,&UpdateCheckDialog::reject);
 
+    downloadSpeedTimer_.setInterval(1000);
+    connect(&downloadSpeedTimer_,&QTimer::timeout,this,[this] {
+        if(downloadSnapshot_.status!=DownloadStatus::Downloading) return;
+        const auto elapsed=downloadSpeedSample_.restart();
+        if(elapsed<=0) return;
+        const auto received=std::max(qint64(0),downloadSnapshot_.received);
+        downloadBytesPerSecond_=double(std::max(qint64(0),received-downloadSampleBytes_))*1000.0/double(elapsed);
+        downloadSampleBytes_=received;
+        refresh();
+    });
+
     for(auto* muted:{identity_,details_,hint_,downloadStatus_})
         muted->setForegroundRole(QPalette::PlaceholderText);
     resize(640,300);
@@ -248,6 +262,20 @@ void UpdateCheckDialog::setSnapshot(const CheckSnapshot& snapshot)
 }
 void UpdateCheckDialog::setDownloadSnapshot(const DownloadSnapshot& snapshot)
 {
+    if(snapshot.status==DownloadStatus::Downloading) {
+        if(downloadSnapshot_.status!=DownloadStatus::Downloading
+            || snapshot.received<downloadSnapshot_.received || snapshot.total!=downloadSnapshot_.total) {
+            downloadSampleBytes_=std::max(qint64(0),snapshot.received);
+            downloadBytesPerSecond_=0;
+            downloadSpeedSample_.start();
+            downloadSpeedTimer_.start();
+        }
+    }
+    else {
+        downloadSpeedTimer_.stop();
+        downloadSpeedSample_.invalidate();
+        downloadBytesPerSecond_=0;
+    }
     downloadSnapshot_=snapshot;
     updateExecutionAvailable_=false;
     refresh();
@@ -418,12 +446,14 @@ void UpdateCheckDialog::refresh()
     if(showProgress) {
         const auto received=std::max(qint64(0),downloadSnapshot_.received);
         const auto total=std::max(qint64(0),downloadSnapshot_.total);
-        const auto percent=total>0 ? int(std::clamp(100.0L*received/total,0.0L,100.0L)) : 0;
+        const auto percent=total>0 ? double(std::clamp(100.0L*received/total,0.0L,100.0L)) : 0.0;
         progress_->setRange(0,total>0 ? 100 : 0);
-        progress_->setValue(percent);
+        progress_->setValue(int(percent));
         downloadText+=QStringLiteral("\n")+(total>0
-            ? tr("%1 / %2 · %3%").arg(dataSize(received),dataSize(total)).arg(percent)
-            : tr("%1 received").arg(dataSize(received)));
+            ? tr("%1 / %2 MB · %3%").arg(megabytes(received),megabytes(total),QLocale().toString(percent,'f',2))
+            : tr("%1 MB received").arg(megabytes(received)));
+        if(downloading)
+            downloadText+=QStringLiteral(" · ")+tr("%1 MB/s").arg(QLocale().toString(downloadBytesPerSecond_/1'000'000.0,'f',2));
     }
     downloadStatus_->setText(downloadText);
     downloadStatus_->setVisible(!downloadText.isEmpty());

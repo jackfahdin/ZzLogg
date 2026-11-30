@@ -2973,12 +2973,16 @@ Channel: %2</source>
         <translation>%1管道 · %2 · %3</translation>
     </message>
     <message>
-        <source>%1 / %2 · %3%</source>
-        <translation>%1 / %2 · %3%</translation>
+        <source>%1 / %2 MB · %3%</source>
+        <translation>%1 / %2 MB · %3%</translation>
     </message>
     <message>
-        <source>%1 received</source>
-        <translation>已下載 %1</translation>
+        <source>%1 MB received</source>
+        <translation>已下載 %1 MB</translation>
+    </message>
+    <message>
+        <source>%1 MB/s</source>
+        <translation>%1 MB/s</translation>
     </message>
 </context>
 <context>

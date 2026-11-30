@@ -2973,12 +2973,16 @@ Channel: %2</translation>
         <translation>%1 channel · %2 · %3</translation>
     </message>
     <message>
-        <source>%1 / %2 · %3%</source>
-        <translation>%1 / %2 · %3%</translation>
+        <source>%1 / %2 MB · %3%</source>
+        <translation>%1 / %2 MB · %3%</translation>
     </message>
     <message>
-        <source>%1 received</source>
-        <translation>%1 received</translation>
+        <source>%1 MB received</source>
+        <translation>%1 MB received</translation>
+    </message>
+    <message>
+        <source>%1 MB/s</source>
+        <translation>%1 MB/s</translation>
     </message>
 </context>
 <context>
