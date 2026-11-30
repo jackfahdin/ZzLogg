@@ -7,11 +7,25 @@
 #include <QEvent>
 #include <QFrame>
 #include <QLabel>
-#include <QPlainTextEdit>
+#include <QTextBrowser>
+#include <QTextBlock>
+#include <QTextCursor>
+#include <QTextDocument>
+#include <QPainter>
+#include <QApplication>
+#include <QIcon>
+#include <QImage>
+#include <QLocale>
+#include <QRegularExpression>
+#include <ZzFluentUI/ZzPushButton.h>
+#include <ZzFluentUI/ZzInfoBar.h>
+#include <ZzFluentUI/ZzProgressRing.h>
+#include <ZzFluentUI/ZzControlAppearance.h>
 #include <QPushButton>
 #include <QProgressBar>
 #include <QScreen>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <algorithm>
@@ -25,98 +39,175 @@ QLabel* label(QWidget* parent,const char* objectName=nullptr) {
     if(objectName) result->setObjectName(objectName);
     return result;
 }
+
+// Update notes are signed text, never a source of local files or network requests.
+class ReleaseNotesDocument final : public QTextDocument {
+public:
+    using QTextDocument::QTextDocument;
+protected:
+    QVariant loadResource(int type, const QUrl&) override {
+        // An invalid variant lets Qt's image handler fall back to reading the
+        // image filename directly. A typed, empty image prevents that fallback.
+        return type==QTextDocument::ImageResource ? QVariant(QImage{}) : QVariant{};
+    }
+};
+
+class ReleaseNotesBrowser final : public QTextBrowser {
+public:
+    explicit ReleaseNotesBrowser(QWidget* parent):QTextBrowser(parent) {
+        setDocument(new ReleaseNotesDocument(this));
+    }
+protected:
+    QVariant loadResource(int, const QUrl&) override { return {}; }
+};
+
+class UpdateCard final : public QFrame {
+public:
+    using QFrame::QFrame;
+protected:
+    void paintEvent(QPaintEvent*) override {
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+        auto border=palette().color(QPalette::Mid);
+        border.setAlpha(90);
+        painter.setPen(border);
+        painter.setBrush(palette().color(QPalette::Base));
+        painter.drawRoundedRect(QRectF(rect()).adjusted(.5,.5,-.5,-.5),10,10);
+    }
+};
+
+QString dataSize(qint64 bytes) {
+    return QLocale().formattedDataSize(std::max(qint64(0),bytes),1,QLocale::DataSizeSIFormat);
 }
-void UpdateCheckDialog::setMuted(QLabel* label,bool muted)
-{
-    if(!label) return;
-    QPalette palette=label->palette();
-    palette.setColor(QPalette::WindowText,
-        muted ? palette.color(QPalette::PlaceholderText) : palette.color(QPalette::WindowText));
-    label->setPalette(palette);
+
+ZzFluentUI::ZzPushButton* button(QWidget* parent, const char* name,
+    ZzFluentUI::ZzButtonAppearance appearance=ZzFluentUI::ZzButtonAppearance::Standard) {
+    auto* result=new ZzFluentUI::ZzPushButton(parent);
+    result->setObjectName(name);
+    result->setAppearance(appearance);
+    result->setAutoDefault(false);
+    result->setMinimumHeight(34);
+    return result;
+}
 }
 UpdateCheckDialog::UpdateCheckDialog(QWidget* parent):QDialog(parent)
 {
     setObjectName("updateCheckDialog");
     setWindowFlag(Qt::WindowContextHelpButtonHint,false);
+    setWindowIcon(QIcon(QStringLiteral(":/zzlogg/icons/ZzLogg.svg")));
     auto* outer=new QVBoxLayout(this);
-    outer->setContentsMargins(24,22,24,20);
-    outer->setSpacing(18);
+    outer->setContentsMargins(20,20,20,16);
+    outer->setSpacing(16);
 
-    identity_=label(this,"updateIdentity");
-    setMuted(identity_,true);
-    status_=label(this,"updateStatus");
+    // Keep actions reachable even when screen height or font scaling constrains the body.
+    bodyScroll_=new QScrollArea(this);
+    bodyScroll_->setObjectName("updateBodyScroll");
+    bodyScroll_->setFrameShape(QFrame::NoFrame);
+    bodyScroll_->setWidgetResizable(true);
+    bodyScroll_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    auto* body=new QWidget(bodyScroll_);
+    auto* content=new QVBoxLayout(body);
+    content->setContentsMargins(4,4,4,4);
+    content->setSpacing(18);
+    bodyScroll_->setWidget(body);
+    outer->addWidget(bodyScroll_,1);
+
+    auto* header=new QHBoxLayout;
+    header->setSpacing(16);
+    auto* icon=new QLabel(body);
+    icon->setPixmap(windowIcon().pixmap(QSize(48,48),devicePixelRatioF()));
+    icon->setFixedSize(48,48);
+    header->addWidget(icon,0,Qt::AlignTop);
+    auto* summary=new QVBoxLayout;
+    summary->setSpacing(6);
+    status_=label(body,"updateStatus");
     QFont headline=status_->font();
-    headline.setPointSize(headline.pointSize()+3);
+    headline.setPointSizeF(std::max(10.0,headline.pointSizeF())+5);
     headline.setWeight(QFont::DemiBold);
     status_->setFont(headline);
-    hint_=label(this,"updateHint");
-    setMuted(hint_,true);
-    outer->addWidget(identity_);
-    outer->addWidget(status_);
-    outer->addWidget(hint_);
+    version_=label(body,"updateVersion");
+    QFont versionFont=version_->font();
+    versionFont.setPointSizeF(std::max(10.0,versionFont.pointSizeF())+2);
+    versionFont.setWeight(QFont::DemiBold);
+    version_->setFont(versionFont);
+    identity_=label(body,"updateIdentity");
+    summary->addWidget(status_);
+    summary->addWidget(version_);
+    summary->addWidget(identity_);
+    header->addLayout(summary,1);
+    checking_=new ZzFluentUI::ZzProgressRing(body);
+    checking_->setObjectName("updateCheckingProgress");
+    checking_->setRange(0,0);
+    checking_->setTextVisible(false);
+    checking_->setFixedSize(28,28);
+    header->addWidget(checking_,0,Qt::AlignVCenter);
+    content->addLayout(header);
 
-    notesFrame_=new QFrame(this);
+    hint_=label(body,"updateHint");
+    content->addWidget(hint_);
+    notesFrame_=new UpdateCard(body);
     notesFrame_->setObjectName("updateNotesFrame");
-    notesFrame_->setFrameShape(QFrame::StyledPanel);
     auto* notesLayout=new QVBoxLayout(notesFrame_);
-    notesLayout->setContentsMargins(12,10,12,10);
-    notes_=new QPlainTextEdit(notesFrame_);
+    notesLayout->setContentsMargins(18,16,12,12);
+    notesLayout->setSpacing(8);
+    notesTitle_=label(notesFrame_,"updateNotesTitle");
+    auto sectionFont=notesTitle_->font();
+    sectionFont.setWeight(QFont::DemiBold);
+    notesTitle_->setFont(sectionFont);
+    notesLayout->addWidget(notesTitle_);
+    notes_=new ReleaseNotesBrowser(notesFrame_);
     notes_->setReadOnly(true);
     notes_->setObjectName("updateNotes");
+    notes_->setOpenLinks(false);
+    notes_->setOpenExternalLinks(false);
+    notes_->setTextInteractionFlags(Qt::TextSelectableByMouse | Qt::TextSelectableByKeyboard);
     notes_->setFrameShape(QFrame::NoFrame);
-    notes_->setMinimumHeight(140);
-    notes_->setMaximumHeight(280);
-    notesLayout->addWidget(notes_);
-    outer->addWidget(notesFrame_);
-
-    details_=label(this,"updateDetails");
-    setMuted(details_,true);
-    outer->addWidget(details_);
+    notes_->setMinimumHeight(120);
+    notes_->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Ignored);
+    notes_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    notes_->setWordWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
+    notes_->viewport()->setAutoFillBackground(false);
+    notes_->document()->setDocumentMargin(2);
+    notesLayout->addWidget(notes_,1);
+    content->addWidget(notesFrame_,1);
 
     downloadStatus_=label(this,"updateDownloadStatus");
-    setMuted(downloadStatus_,true);
     progress_=new QProgressBar(this);
     progress_->setObjectName("updateDownloadProgress");
     progress_->setTextVisible(false);
-    progress_->setFixedHeight(8);
+    progress_->setFixedHeight(6);
+    ZzFluentUI::ZzControlAppearance::setProgressBarAppearance(progress_,ZzFluentUI::ZzProgressBarAppearance::Thin);
     outer->addWidget(downloadStatus_);
     outer->addWidget(progress_);
 
-    handoffStatus_=label(this,"updateHandoffStatus");
-    openLog_=new QPushButton(this);
-    openLog_->setObjectName("updateOpenLog");
-    openLog_->setAutoDefault(false);
+    notice_=new ZzFluentUI::ZzInfoBar(body);
+    notice_->setObjectName("updateNotice");
+    notice_->setAnimationEnabled(false);
+    notice_->setClosable(false);
+    for(auto* text:notice_->findChildren<QLabel*>()) text->setTextFormat(Qt::PlainText);
+    content->addWidget(notice_);
+    openLog_=button(body,"updateOpenLog",ZzFluentUI::ZzButtonAppearance::Subtle);
     connect(openLog_, &QPushButton::clicked, this, [this] {
         if (!installationLogPath_.isEmpty())
             QDesktopServices::openUrl(QUrl::fromLocalFile(installationLogPath_));
     });
-    setMuted(handoffStatus_,true);
-    outer->addWidget(handoffStatus_);
-    outer->addWidget(openLog_);
+    content->addWidget(openLog_,0,Qt::AlignLeft);
+    details_=label(body,"updateDetails");
+    content->addWidget(details_);
 
     auto* footer=new QHBoxLayout;
-    footer->setSpacing(12);
-    skip_=new QPushButton(this);
-    skip_->setObjectName("updateSkip");
-    later_=new QPushButton(this);
-    later_->setObjectName("updateLater");
-    cancel_=new QPushButton(this);
-    cancel_->setObjectName("updateCancel");
-    download_=new QPushButton(this);
-    download_->setObjectName("updateDownload");
-    install_=new QPushButton(this);
-    install_->setObjectName("updateInstall");
-    for(auto* button:{skip_,later_}) {
-        button->setFlat(true);
-        button->setAutoDefault(false);
-        footer->addWidget(button);
-    }
+    footer->setSpacing(10);
+    skip_=button(this,"updateSkip",ZzFluentUI::ZzButtonAppearance::Subtle);
+    later_=button(this,"updateLater");
+    cancel_=button(this,"updateCancel");
+    check_=button(this,"updateCheck",ZzFluentUI::ZzButtonAppearance::Accent);
+    download_=button(this,"updateDownload",ZzFluentUI::ZzButtonAppearance::Accent);
+    install_=button(this,"updateInstall",ZzFluentUI::ZzButtonAppearance::Accent);
+    footer->addWidget(skip_);
     footer->addStretch();
-    for(auto* button:{cancel_,download_,install_}) {
-        button->setAutoDefault(false);
-        footer->addWidget(button);
-    }
+    for(auto* action:{later_,cancel_,check_,download_,install_}) footer->addWidget(action);
     outer->addLayout(footer);
+    connect(check_,&QPushButton::clicked,this,&UpdateCheckDialog::checkRequested);
 
     connect(download_,&QPushButton::clicked,this,&UpdateCheckDialog::downloadRequested);
     connect(install_,&QPushButton::clicked,this,[this] {
@@ -133,7 +224,9 @@ UpdateCheckDialog::UpdateCheckDialog(QWidget* parent):QDialog(parent)
     connect(skip_,&QPushButton::clicked,this,&UpdateCheckDialog::skipRequested);
     connect(later_,&QPushButton::clicked,this,&UpdateCheckDialog::reject);
 
-    resize(520,440);
+    for(auto* muted:{identity_,details_,hint_,downloadStatus_})
+        muted->setForegroundRole(QPalette::PlaceholderText);
+    resize(640,300);
     refresh();
 }
 UpdateCheckDialog::~UpdateCheckDialog()
@@ -191,7 +284,20 @@ void UpdateCheckDialog::refresh()
 {
     setWindowTitle(tr("Check for updates"));
     const auto channel=snapshot_.channel==Channel::Stable ? tr("Stable") : tr("Preview");
-    identity_->setText(tr("Current version %1 · %2 channel").arg(kloggVersion(),channel));
+    const bool hasReleaseInfo=snapshot_.release.has_value()
+        && (snapshot_.status==CheckStatus::Available || snapshot_.status==CheckStatus::ManualUpdateAvailable
+            || snapshot_.status==CheckStatus::ReleaseInformation || snapshot_.status==CheckStatus::Unsupported);
+    const bool checking=snapshot_.status==CheckStatus::Checking;
+    const bool downloading=downloadSnapshot_.status==DownloadStatus::Downloading;
+    const bool handoffBusy=handoffState_==UpdateHandoffState::Preparing
+        || handoffState_==UpdateHandoffState::Waiting || handoffState_==UpdateHandoffState::Installing;
+    const bool checkError=snapshot_.status==CheckStatus::NetworkError
+        || snapshot_.status==CheckStatus::VerificationFailed || snapshot_.status==CheckStatus::StateInvalid
+        || snapshot_.status==CheckStatus::StateBusy || snapshot_.status==CheckStatus::StateWriteFailed;
+    checking_->setVisible(checking);
+    notesTitle_->setText(tr("What's new"));
+    version_->setText(kloggVersion());
+    identity_->setText(tr("%1 channel").arg(channel));
 
     QString text;
     switch(snapshot_.status) {
@@ -210,33 +316,38 @@ void UpdateCheckDialog::refresh()
     case CheckStatus::StateBusy: text=tr("Another process is updating the local state. Please try again later."); break;
     case CheckStatus::StateWriteFailed: text=tr("Unable to save update state. No update has been accepted."); break;
     }
-    status_->setText(text);
+    status_->setText(checkError ? tr("Unable to check for updates") : text);
 
     QStringList meta;
     if(checkedAt_.isValid())
-        meta.append(tr("Last check: %1").arg(checkedAt_.toString(Qt::ISODate)));
+        meta.append(tr("Last check: %1").arg(QLocale().toString(checkedAt_.toLocalTime(),QLocale::ShortFormat)));
     QString notes;
-    if(snapshot_.release) {
+    if(hasReleaseInfo) {
         const auto& release=snapshot_.release->manifest();
         const auto version=QString("%1.%2.%3").arg(release.version.year,2,10,QChar('0'))
             .arg(release.version.month,2,10,QChar('0')).arg(release.version.patch,2,10,QChar('0'));
-        meta.append(tr("Release %1").arg(version));
+        version_->setText(QStringLiteral("%1  →  %2").arg(kloggVersion(),version));
         const auto language=Configuration::get().language();
         const size_t index=language=="zh_CN" ? 1 : language=="zh_TW" ? 2 : 0;
         notes=QString::fromStdString(release.notes[index]);
         if(snapshot_.decision && snapshot_.decision->artifact) {
             const auto& artifact=*snapshot_.decision->artifact;
-            meta.append(tr("%1 · %2 bytes")
-                .arg(artifact.distribution==zzlogg::update::Distribution::Portable ? tr("Portable") : tr("Installer"))
-                .arg(qulonglong(artifact.size)));
+            identity_->setText(tr("%1 channel · %2 · %3").arg(channel,
+                artifact.distribution==zzlogg::update::Distribution::Portable ? tr("Portable") : tr("Installer"),
+                dataSize(qint64(artifact.size))));
         }
     }
     details_->setText(meta.join(QStringLiteral("  ·  ")));
     details_->setVisible(!meta.isEmpty());
-    if(notes_->toPlainText()!=notes) notes_->setPlainText(notes);
-    const bool hasNotes=snapshot_.release.has_value() && !notes.trimmed().isEmpty();
+    refreshNotes(notes);
+    const bool hasNotes=hasReleaseInfo && !notes.trimmed().isEmpty();
     notes_->setVisible(hasNotes);
     notesFrame_->setVisible(hasNotes);
+    if (notesVisible_!=hasNotes) {
+        notesVisible_=hasNotes;
+        const auto available=screen() ? screen()->availableGeometry().size()-QSize(48,80) : QSize(1000,800);
+        resize(QSize(width(),hasNotes ? 590 : 300).boundedTo(available));
+    }
 
     QString hintText;
     if(snapshot_.status==CheckStatus::NotConfigured)
@@ -254,31 +365,34 @@ void UpdateCheckDialog::refresh()
     hint_->setVisible(!hintText.isEmpty());
 
     cancel_->setText(tr("Cancel"));
-    later_->setText(tr("Remind me later"));
+    later_->setText(hasReleaseInfo ? tr("Remind me later") : tr("Close"));
+    check_->setText(tr("Check again"));
     skip_->setText(tr("Skip this version"));
 
-    const bool checking=snapshot_.status==CheckStatus::Checking;
-    const bool downloading=downloadSnapshot_.status==DownloadStatus::Downloading;
     const bool downloadable=snapshot_.status==CheckStatus::Available && snapshot_.release && snapshot_.decision
         && snapshot_.decision->status==zzlogg::update::DecisionStatus::Available && snapshot_.decision->artifact;
     const bool retry=downloadSnapshot_.status==DownloadStatus::Failed || downloadSnapshot_.status==DownloadStatus::Cancelled;
     download_->setText(retry ? tr("Retry download") : tr("Download update"));
-    download_->setVisible(downloadable);
+    download_->setVisible(downloadable && !downloading && !installAvailable() && !handoffBusy);
     download_->setEnabled(downloadable && !downloading && downloadSnapshot_.status!=DownloadStatus::Verified
         && downloadSnapshot_.status!=DownloadStatus::Unavailable);
-    download_->setDefault(download_->isVisible() && download_->isEnabled() && !installAvailable());
+    download_->setDefault(!download_->isHidden() && download_->isEnabled() && !installAvailable());
 
     cancel_->setVisible(checking || downloading);
     cancel_->setEnabled(checking || downloading);
     if(downloading) cancel_->setText(tr("Cancel download"));
     else if(checking) cancel_->setText(tr("Cancel check"));
 
-    const bool offerDismiss=snapshot_.release.has_value() && !downloading
-        && handoffState_!=UpdateHandoffState::Preparing && handoffState_!=UpdateHandoffState::Waiting;
+    const bool offerDismiss=hasReleaseInfo && !downloading
+        && !handoffBusy;
     skip_->setVisible(offerDismiss);
-    later_->setVisible(offerDismiss);
+    later_->setVisible(offerDismiss || (!hasReleaseInfo && !checking && !downloading && !handoffBusy));
+    check_->setVisible(!hasReleaseInfo && !checking && !downloading && !handoffBusy
+        && snapshot_.status!=CheckStatus::NotConfigured);
+    check_->setEnabled(!check_->isHidden());
+    check_->setDefault(!check_->isHidden());
     skip_->setEnabled(offerDismiss && !checking);
-    later_->setEnabled(offerDismiss && !checking);
+    later_->setEnabled(!checking && !downloading && !handoffBusy);
 
     QString downloadText;
     switch(downloadSnapshot_.status) {
@@ -308,18 +422,16 @@ void UpdateCheckDialog::refresh()
         progress_->setRange(0,total>0 ? 100 : 0);
         progress_->setValue(percent);
         downloadText+=QStringLiteral("\n")+(total>0
-            ? tr("%1 / %2 bytes (%3%)").arg(received).arg(total).arg(percent)
-            : tr("%1 bytes received").arg(received));
+            ? tr("%1 / %2 · %3%").arg(dataSize(received),dataSize(total)).arg(percent)
+            : tr("%1 received").arg(dataSize(received)));
     }
     downloadStatus_->setText(downloadText);
     downloadStatus_->setVisible(!downloadText.isEmpty());
 
-    const bool handoffBusy=handoffState_==UpdateHandoffState::Preparing
-        || handoffState_==UpdateHandoffState::Waiting || handoffState_==UpdateHandoffState::Installing;
     install_->setText(tr("Quit and install update"));
     install_->setVisible(installAvailable() || handoffBusy);
     install_->setEnabled(installAvailable() && !handoffBusy);
-    install_->setDefault(install_->isVisible() && install_->isEnabled());
+    install_->setDefault(!install_->isHidden() && install_->isEnabled());
 
     if(handoffBusy) {
         download_->setEnabled(false);
@@ -365,11 +477,65 @@ void UpdateCheckDialog::refresh()
         break;
     }
     if (!installationDetail_.isEmpty()) handoffText=installationDetail_;
-    handoffStatus_->setText(handoffText);
-    handoffStatus_->setVisible(!handoffText.isEmpty());
+    QString noticeText=handoffText;
+    auto severity=ZzFluentUI::ZzInfoBar::Informational;
+    if(handoffState_==UpdateHandoffState::Failed) severity=ZzFluentUI::ZzInfoBar::Error;
+    if(noticeText.isEmpty() && downloadSnapshot_.status==DownloadStatus::Failed) {
+        noticeText=downloadText;
+        severity=ZzFluentUI::ZzInfoBar::Error;
+        downloadStatus_->hide();
+    }
+    if(noticeText.isEmpty() && checkError) {
+        noticeText=text;
+        severity=ZzFluentUI::ZzInfoBar::Error;
+    }
+    notice_->setSeverity(severity);
+    notice_->setMessage(noticeText);
+    notice_->setOpen(!noticeText.isEmpty());
+    if(!noticeText.isEmpty()) hint_->hide();
     openLog_->setText(tr("Open installation log"));
     openLog_->setVisible(!installationLogPath_.isEmpty());
     openLog_->setEnabled(QFileInfo::exists(installationLogPath_));
+}
+void UpdateCheckDialog::refreshNotes(const QString& notes)
+{
+    if(renderedNotes_==notes) return;
+    renderedNotes_=notes;
+    auto content=notes;
+    // Older feeds contain plain section names followed by list items.
+    // Recover those headings without treating arbitrary paragraphs as markup.
+    auto lines=content.split(QChar('\n'));
+    static const QRegularExpression markdownStructure(QStringLiteral("(?m)^\\s{0,3}(?:#{1,6}\\s|`{3,}|~{3,})"));
+    const bool hasMarkdownStructure=markdownStructure.match(content).hasMatch();
+    for(int i=0;!hasMarkdownStructure && i+1<lines.size();++i) {
+        const auto title=lines[i].trimmed();
+        if(lines[i]!=title || title.isEmpty() || title.size()>60 || title.startsWith('#') || title.startsWith('-')
+            || title.startsWith('*') || title.startsWith('>') || title.startsWith('`')) continue;
+        int next=i+1;
+        while(next<lines.size() && lines[next].trimmed().isEmpty()) ++next;
+        if((i==0 || lines[i-1].trimmed().isEmpty()) && next<lines.size()
+            && lines[next].startsWith(QStringLiteral("- ")))
+            lines[i]=QStringLiteral("### ")+title;
+    }
+    notes_->document()->setMarkdown(lines.join(QChar('\n')),
+        QTextDocument::MarkdownFeatures(QTextDocument::MarkdownDialectGitHub) | QTextDocument::MarkdownNoHTML);
+    for(auto block=notes_->document()->begin();block.isValid();block=block.next()) {
+        QTextCursor cursor(block);
+        auto format=block.blockFormat();
+        format.setLineHeight(145,QTextBlockFormat::ProportionalHeight);
+        format.setTopMargin(format.headingLevel()>0 ? (block==notes_->document()->begin() ? 0 : 14) : 3);
+        format.setBottomMargin(format.headingLevel()>0 ? 6 : 5);
+        cursor.setBlockFormat(format);
+        if(format.headingLevel()>0) {
+            auto textFormat=block.charFormat();
+            textFormat.setFontPointSize(std::max(10.0,notes_->font().pointSizeF())+1);
+            textFormat.setFontWeight(QFont::DemiBold);
+            cursor.select(QTextCursor::BlockUnderCursor);
+            cursor.mergeCharFormat(textFormat);
+        }
+    }
+    notes_->setTextCursor(QTextCursor(notes_->document()));
+    notes_->verticalScrollBar()->setValue(0);
 }
 void UpdateCheckDialog::changeEvent(QEvent* event)
 {

@@ -89,14 +89,28 @@ def checked_asset(assets, name, repository, tag, limit):
     return asset
 
 
-def plain_notes(body):
+def markdown_notes(body):
     if not isinstance(body, str) or len(body.encode('utf-8')) > 128 * 1024:
         raise ValueError('Release notes exceed input limit')
     text = re.sub(r'<!--.*?-->', '', body, flags=re.DOTALL)
     text = re.sub(r'<[^>]*>', '', text)
-    text = re.sub(r'!?\[([^\]]*)\]\([^)]*\)', r'\1', text)
-    text = re.sub(r'^\s{0,3}(?:#{1,6}\s+|>\s?)', '', text, flags=re.MULTILINE)
-    text = re.sub(r'[*`~]', '', text)
+    # Preserve Markdown presentation while removing link/image destinations.
+    # Account for a parenthesized component in common release/issue URLs.
+    text = re.sub(r'!?\[([^\]]*)\]\((?:[^()]|\([^()]*\))*\)', r'\1', text)
+    references = set()
+
+    def remove_reference(match):
+        references.add(' '.join(match[1].split()).casefold())
+        return ''
+
+    text = re.sub(r'^ {0,3}\[([^\]\n]+)\]:[^\n]*(?:\n|$)', remove_reference,
+                  text, flags=re.MULTILINE)
+    text = re.sub(r'!?\[([^\]]*)\]\[([^\]]*)\]',
+                  lambda match: match[1] if ' '.join((match[2] or match[1]).split()).casefold()
+                  in references else match[0], text)
+    text = re.sub(r'!?\[([^\]]+)\]',
+                  lambda match: match[1] if ' '.join(match[1].split()).casefold()
+                  in references else match[0], text)
     text = html.unescape(text).strip()
     # The client bounds each translated note to 16 KiB. Keep UTF-8 intact.
     text = text.encode('utf-8')[:16 * 1024].decode('utf-8', errors='ignore')
@@ -289,7 +303,7 @@ def publish_channel(github, channel, key_id=None, *, now_ms=None):
         # the signer. This also validates the complete release record schema.
         info, packages = packages_from_release(info_path, channel)
         notes_path = directory / 'notes.json'
-        notes_path.write_text(json.dumps(plain_notes(release.get('body') or ''), ensure_ascii=False), encoding='utf-8')
+        notes_path.write_text(json.dumps(markdown_notes(release.get('body') or ''), ensure_ascii=False), encoding='utf-8')
         sequence = now_ms if now_ms is not None else time.time_ns() // 1_000_000
         options = {'--release-info': str(info_path), '--repository': github.repository,
                    '--channel': channel, '--metadata-sequence': str(sequence),

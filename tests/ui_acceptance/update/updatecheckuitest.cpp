@@ -6,7 +6,12 @@
 #include <QTemporaryDir>
 #include "../../testsupport/canonicaltemporarydir.h"
 #include <QCheckBox>
-#include <QPlainTextEdit>
+#include <ZzFluentUI/ZzInfoBar.h>
+#include <QTextBrowser>
+#include <QTextBlock>
+#include <QTextList>
+#include <QScrollBar>
+#include <QLocale>
 #include <QTranslator>
 #include <QDialogButtonBox>
 #include <QScreen>
@@ -45,6 +50,59 @@ class UpdateCheckUiTest : public QObject {
     Q_OBJECT
     QTemporaryDir settings_;
 private Q_SLOTS:
+    void releaseNotesRenderStructureWithoutLoadingResources() {
+        QTemporaryDir images;
+        QVERIFY(images.isValid());
+        QImage image(2,2,QImage::Format_ARGB32);
+        image.fill(Qt::red);
+        const auto imagePath=images.filePath("private.png");
+        QVERIFY(image.save(imagePath));
+        const auto imageUrl=QUrl::fromLocalFile(imagePath);
+        auto payload=update_fixture::payload();
+        payload["notes"]["en"]="### Fixes\n\n- **Startup** is faster\n- Preserve `settings`\n\n"
+            "<b>Literal HTML</b>\n\n![remote](https://example.invalid/pixel.png)\n\n";
+        payload["notes"]["en"]=payload["notes"]["en"].get<std::string>()
+            +"![local]("+imageUrl.toString().toStdString()+")";
+        Configuration::get().setLanguage("en");
+        UpdateCheckDialog dialog;
+        dialog.setSnapshot(availableRelease(payload));
+        auto* notes=dialog.findChild<QTextBrowser*>("updateNotes");
+        QVERIFY(notes);
+        QCOMPARE(notes->document()->firstBlock().text(),QString("Fixes"));
+        QVERIFY(notes->document()->firstBlock().blockFormat().headingLevel()>0);
+        QVERIFY(notes->document()->firstBlock().next().textList());
+        QVERIFY(notes->toPlainText().contains("<b>Literal HTML</b>"));
+        QVERIFY(!notes->openExternalLinks());
+        QVERIFY(!notes->openLinks());
+        for(const auto& url:{QUrl("https://example.invalid/pixel.png"),imageUrl}) {
+            const auto resource=notes->document()->resource(QTextDocument::ImageResource,url);
+            QCOMPARE(resource.metaType(),QMetaType::fromType<QImage>());
+            QVERIFY(resource.value<QImage>().isNull());
+        }
+    }
+    void verifiedPackageReplacesDownloadWithInstall() {
+        UpdateCheckDialog dialog;
+        dialog.setSnapshot(availableRelease());
+        dialog.setDownloadSnapshot({DownloadStatus::Verified,100,100,{},"cache/package"});
+        dialog.setUpdateExecutionAvailable(true);
+        QVERIFY(dialog.findChild<QPushButton*>("updateDownload")->isHidden());
+        QVERIFY(!dialog.findChild<QPushButton*>("updateInstall")->isHidden());
+        QVERIFY(dialog.findChild<QPushButton*>("updateInstall")->isEnabled());
+    }
+    void checkFailureOffersWorkingRetryAndCloseActions() {
+        UpdateCheckDialog dialog;
+        dialog.setSnapshot({CheckStatus::NetworkError,Channel::Stable,{},{},true});
+        dialog.show();
+        auto* retry=dialog.findChild<QPushButton*>("updateCheck");
+        QVERIFY(retry->isVisible() && retry->isEnabled());
+        QSignalSpy requested(&dialog,&UpdateCheckDialog::checkRequested);
+        retry->click();
+        QCOMPARE(requested.count(),1);
+        auto* close=dialog.findChild<QPushButton*>("updateLater");
+        QVERIFY(close->isVisible() && close->isEnabled());
+        close->click();
+        QVERIFY(!dialog.isVisible());
+    }
     void initTestCase() {
         QVERIFY(StorageContext::install({StorageMode::CustomDirectory,settings_.path(),settings_.filePath("storage.ini"),true}));
         Configuration::getSynced();
@@ -76,6 +134,14 @@ private Q_SLOTS:
         dialog.setSnapshot({CheckStatus::UpToDate,Channel::Stable,{},{},true});
         // Mentioning install capability here reads as "a new version exists but cannot be installed".
         QVERIFY(hint->text().isEmpty());
+        // The service retains the verified manifest even when it finds no update.
+        auto current=availableRelease();
+        current.status=CheckStatus::UpToDate;
+        current.decision->status=zzlogg::update::DecisionStatus::NoUpdate;
+        dialog.setSnapshot(current);
+        QVERIFY(dialog.findChild<QTextBrowser*>("updateNotes")->isHidden());
+        QVERIFY(dialog.findChild<QPushButton*>("updateSkip")->isHidden());
+        QVERIFY(!dialog.findChild<QLabel*>("updateVersion")->text().contains(QChar(0x2192)));
         dialog.setSnapshot({CheckStatus::Idle,Channel::Stable,{},{},true});
         QVERIFY(hint->text().isEmpty());
     }
@@ -116,11 +182,11 @@ private Q_SLOTS:
         QVERIFY(!download->isEnabled());
         QVERIFY(!dialog.findChild<QPushButton*>("updateSkip")->isEnabled());
         auto* status=dialog.findChild<QLabel*>("updateDownloadStatus");
-        QVERIFY(status->text().contains("25 / 100 bytes (25%)"));
+        QVERIFY(status->text().contains("25 bytes / 100 bytes · 25%"));
         QSignalSpy cancelled(&dialog,&UpdateCheckDialog::downloadCancelRequested);
         dialog.findChild<QPushButton*>("updateCancel")->click(); QCOMPARE(cancelled.count(),1);
         dialog.setDownloadSnapshot({DownloadStatus::Downloading,3'000'000'000,4'000'000'000});
-        QCOMPARE(progress->value(),75); QVERIFY(status->text().contains("3000000000 / 4000000000"));
+        QCOMPARE(progress->value(),75); QVERIFY(status->text().contains("3.0 GB / 4.0 GB"));
         dialog.setDownloadSnapshot({DownloadStatus::Downloading,0,0}); QCOMPARE(progress->maximum(),0);
         for(auto terminal:{DownloadStatus::Failed,DownloadStatus::Cancelled}) {
             dialog.setDownloadSnapshot({terminal,0,0,DownloadError::Network});
@@ -129,18 +195,31 @@ private Q_SLOTS:
         }
         dialog.setDownloadSnapshot({DownloadStatus::Verified,100,100,{},"cache/package"});
         QCOMPARE(progress->value(),100); QVERIFY(!download->isEnabled());
-        QCOMPARE(status->text(),QString("Download verified.\n100 / 100 bytes (100%)"));
+        QCOMPARE(status->text(),QString("Download verified.\n100 bytes / 100 bytes · 100%"));
         dialog.setDownloadSnapshot({DownloadStatus::Unavailable}); QVERIFY(!download->isEnabled());
     }
     // Network progress must preserve the user's place/selection in the release notes.
     void progressPreservesReleaseNotesSelection() {
-        UpdateCheckDialog dialog; dialog.setSnapshot(availableRelease());
-        auto* notes=dialog.findChild<QPlainTextEdit*>("updateNotes");
+        auto payload=update_fixture::payload();
+        payload["notes"]["en"]=(QString("### Test update\n\n")
+            +QString("- Preserve **reader position** while downloading.\n").repeated(120)).toStdString();
+        Configuration::get().setLanguage("en");
+        UpdateCheckDialog dialog; dialog.setSnapshot(availableRelease(payload));
+        dialog.setDownloadSnapshot({DownloadStatus::Downloading,25,100});
+        dialog.show();
+        QCoreApplication::processEvents();
+        auto* notes=dialog.findChild<QTextBrowser*>("updateNotes");
+        QCOMPARE(notes->verticalScrollBar()->value(),0);
         auto cursor=notes->textCursor(); cursor.setPosition(0);
         cursor.setPosition(4,QTextCursor::KeepAnchor); notes->setTextCursor(cursor);
         QCOMPARE(notes->textCursor().selectedText(),QString("Test"));
-        dialog.setDownloadSnapshot({DownloadStatus::Downloading,25,100});
+        QVERIFY(notes->verticalScrollBar()->maximum()>0);
+        notes->verticalScrollBar()->setValue(notes->verticalScrollBar()->maximum()/2);
+        const auto position=notes->verticalScrollBar()->value();
+        dialog.setDownloadSnapshot({DownloadStatus::Downloading,35,100});
+        QCoreApplication::processEvents();
         QCOMPARE(notes->textCursor().selectedText(),QString("Test"));
+        QCOMPARE(notes->verticalScrollBar()->value(),position);
     }
     // Real service callbacks after close or parent destruction must never reach the retired dialog.
     void closingDownloadCancelsBeforeLateReply() {
@@ -228,7 +307,7 @@ private Q_SLOTS:
         QVERIFY(cancel);
         QVERIFY(cancel->isVisible());
         QVERIFY(cancel->isEnabled());
-        QVERIFY(!dialog.findChild<QPushButton*>("updateCheck"));
+        QVERIFY(dialog.findChild<QPushButton*>("updateCheck")->isHidden());
     }
     void parentDestructionCancelsServiceBeforeLateReply() {
         QTemporaryDir directory;
@@ -281,7 +360,7 @@ private Q_SLOTS:
         snapshot.checkedAt=1800000000;
         dialog.setSnapshot(snapshot);
         auto* details=dialog.findChild<QLabel*>("updateDetails");
-        QVERIFY(details->text().contains(QDateTime::fromSecsSinceEpoch(1800000000).toString(Qt::ISODate)));
+        QVERIFY(details->text().contains(QLocale().toString(QDateTime::fromSecsSinceEpoch(1800000000).toLocalTime(),QLocale::ShortFormat)));
         const auto text=details->text(); snapshot.presentToUser=false; dialog.setSnapshot(snapshot);
         QCOMPARE(details->text(),text);
         dialog.setSnapshot({CheckStatus::Idle,Channel::Preview});
@@ -312,7 +391,7 @@ private Q_SLOTS:
         QVERIFY(!Configuration::get().versionCheckingEnabled());
         QVERIFY(dialog.findChild<QLabel*>("updateAppliedChannel")->text().contains("Preview"));
     }
-    void notesArePlainTextAndLanguageSwitchesLive() {
+    void notesKeepHtmlLiteralAndLanguageSwitchesLive() {
         auto payload=update_fixture::payload();
         payload["notes"]["en"]="<b>Not HTML</b> https://example.invalid";
         payload["notes"]["zh_CN"]="简体说明";
@@ -321,7 +400,7 @@ private Q_SLOTS:
         QVERIFY(verified.value);
         UpdateCheckDialog dialog;
         dialog.setSnapshot({CheckStatus::ReleaseInformation,Channel::Stable,verified.value,{},true});
-        auto* notes=dialog.findChild<QPlainTextEdit*>("updateNotes"); QVERIFY(notes);
+        auto* notes=dialog.findChild<QTextBrowser*>("updateNotes"); QVERIFY(notes);
         const QStringList languages{"en","zh_CN","zh_TW"};
         const QStringList expected{"<b>Not HTML</b> https://example.invalid","简体说明","繁體說明"};
         const QStringList titles{"Check for updates","检查更新","檢查更新"};
@@ -388,7 +467,7 @@ private Q_SLOTS:
         auto* skip=dialog.findChild<QPushButton*>("updateSkip");
         auto* later=dialog.findChild<QPushButton*>("updateLater");
         auto* cancel=dialog.findChild<QPushButton*>("updateCancel");
-        auto* status=dialog.findChild<QLabel*>("updateHandoffStatus");
+        auto* status=dialog.findChild<ZzFluentUI::ZzInfoBar*>("updateNotice");
         QVERIFY(status);
         dialog.show();
         dialog.setHandoffState(S::Preparing);
@@ -397,19 +476,19 @@ private Q_SLOTS:
         QVERIFY(!install->isEnabled()); QVERIFY(!install->isHidden());
         QVERIFY(cancel->isEnabled()); QVERIFY(!cancel->isHidden());
         QCOMPARE(cancel->text(),QString("Cancel update"));
-        QCOMPARE(status->text(),QString("Preparing the update. Waiting for the installer to be ready..."));
+        QCOMPARE(status->message(),QString("Preparing the update. Waiting for the installer to be ready..."));
         QSignalSpy cancelledSpy(&dialog,SIGNAL(installCancelRequested()));
         QVERIFY(cancelledSpy.isValid());
         QTest::keyClick(&dialog,Qt::Key_Escape);
         QCOMPARE(cancelledSpy.count(),1);
         QVERIFY(dialog.isVisible());
         dialog.setHandoffState(S::Waiting);
-        QCOMPARE(status->text(),QString("Closing ZzLogg and starting the update..."));
+        QCOMPARE(status->message(),QString("Closing ZzLogg and starting the update..."));
         cancel->click(); QCOMPARE(cancelledSpy.count(),2);
         QVERIFY(dialog.isVisible());
         dialog.setHandoffState(S::Cancelled);
         QVERIFY(install->isEnabled());
-        QCOMPARE(status->text(),QString("Update cancelled. Your session is unchanged."));
+        QCOMPARE(status->message(),QString("Update cancelled. Your session is unchanged."));
         dialog.close();
         QVERIFY(!dialog.isVisible());
     }
@@ -431,7 +510,7 @@ private Q_SLOTS:
         using S=UpdateCheckDialog::UpdateHandoffState;
         UpdateCheckDialog dialog;
         dialog.setSnapshot(availableRelease());
-        auto* status=dialog.findChild<QLabel*>("updateHandoffStatus");
+        auto* status=dialog.findChild<ZzFluentUI::ZzInfoBar*>("updateNotice");
         QVERIFY(status);
         const QList<QPair<E,QString>> cases{
             {E::Preparation,QString("Unable to prepare the update. Your session is unchanged.")},
@@ -445,10 +524,10 @@ private Q_SLOTS:
         };
         for(const auto& entry:cases) {
             dialog.setHandoffState(S::Failed,entry.first);
-            QCOMPARE(status->text(),entry.second);
+            QCOMPARE(status->message(),entry.second);
             QVERIFY(!status->isHidden());
             dialog.setHandoffState(S::Idle);
-            QVERIFY(status->text().isEmpty());
+            QVERIFY(status->message().isEmpty());
             QVERIFY(status->isHidden());
         }
     }
@@ -459,7 +538,7 @@ private Q_SLOTS:
         UpdateCheckDialog dialog;
         dialog.setSnapshot(availableRelease());
         auto* install=dialog.findChild<QPushButton*>("updateInstall");
-        auto* status=dialog.findChild<QLabel*>("updateHandoffStatus");
+        auto* status=dialog.findChild<ZzFluentUI::ZzInfoBar*>("updateNotice");
         const QStringList languages{"en","zh_CN","zh_TW"};
         const QStringList installLabels{"Quit and install update","退出并安装更新","結束並安裝更新"};
         const QStringList preparingTexts{"Preparing the update. Waiting for the installer to be ready...",
@@ -477,12 +556,59 @@ private Q_SLOTS:
             dialog.setUpdateExecutionAvailable(true);
             QCOMPARE(install->text(),installLabels[i]);
             dialog.setHandoffState(S::Preparing);
-            QCOMPARE(status->text(),preparingTexts[i]);
+            QCOMPARE(status->message(),preparingTexts[i]);
             dialog.setHandoffState(S::Cancelled);
-            QCOMPARE(status->text(),cancelledTexts[i]);
+            QCOMPARE(status->message(),cancelledTexts[i]);
             dialog.setHandoffState(S::Failed,E::Abandoned);
-            QCOMPARE(status->text(),abandonedTexts[i]);
+            QCOMPARE(status->message(),abandonedTexts[i]);
             dialog.setHandoffState(S::Idle);
+            qApp->removeTranslator(&translator);
+        }
+    }
+    void capturesReadableUpdateStates() {
+        auto payload=update_fixture::payload();
+        payload["version"]="26.11.05";
+        payload["artifacts"][0]["size"]="80000000";
+        payload["notes"]["en"]="### Fixes\n\n- Keep administrator privileges when restarting after an update.\n"
+            "- Restore syntax highlighting beyond **100,000 lines**.\n\n### Interface\n\n"
+            "- Choose an accent color in Preferences.\n- Remove the scratchpad and its shortcuts.\n";
+        payload["notes"]["zh_CN"]="### 修复\n\n- 更新后自动重启，保留原有管理员权限。\n"
+            "- 修复超过 **10 万行**后语法高亮消失的问题。\n\n### 界面调整\n\n"
+            "- 在首选项中自定义强调色，切换主题后保留。\n- 移除暂存器及相关菜单和快捷键。\n";
+        payload["notes"]["zh_TW"]="### 修復\n\n- 更新後自動重新啟動，保留原有管理員權限。\n"
+            "- 修復超過 **10 萬行**後語法醒目提示消失的問題。\n\n### 介面調整\n\n"
+            "- 在偏好設定中自訂強調色，切換佈景主題後保留。\n- 移除便條及相關選單與快捷鍵。\n";
+        auto* theme=new ZzFluentUI::ZzThemeController(qApp);
+        qApp->setStyle(new ZzFluentUI::ZzFluentStyle(theme));
+        for(const auto* language:{"en","zh_CN","zh_TW"}) {
+            QTranslator translator;
+            QVERIFY(translator.load(QString(ZZLOGG_UI_QM_DIR)+"/"+language+".qm"));
+            Configuration::get().setLanguage(language);
+            qApp->installTranslator(&translator);
+            for(auto mode:{ZzFluentUI::ZzThemeMode::Light,ZzFluentUI::ZzThemeMode::Dark}) {
+                theme->setMode(mode);
+                for(const QString& state:{QStringLiteral("available"),QStringLiteral("downloading"),
+                    QStringLiteral("verified"),QStringLiteral("checking"),QStringLiteral("latest"),QStringLiteral("error")}) {
+                    UpdateCheckDialog dialog;
+                    if(state=="checking") dialog.setSnapshot({CheckStatus::Checking,Channel::Stable,{},{},true});
+                    else if(state=="latest") dialog.setSnapshot({CheckStatus::UpToDate,Channel::Stable,{},{},true});
+                    else if(state=="error") dialog.setSnapshot({CheckStatus::NetworkError,Channel::Stable,{},{},true});
+                    else {
+                        auto snapshot=availableRelease(payload);
+                        snapshot.checkedAt=QDateTime(QDate(2026,11,30),QTime(15,30)).toSecsSinceEpoch();
+                        dialog.setSnapshot(snapshot);
+                        if(state=="downloading") dialog.setDownloadSnapshot({DownloadStatus::Downloading,32500000,80000000});
+                        if(state=="verified") dialog.setDownloadSnapshot({DownloadStatus::Verified,80000000,80000000,{},"cache/package"});
+                        dialog.setUpdateExecutionAvailable(true);
+                    }
+                    dialog.show();
+                    QTest::qWait(20);
+                    for(auto* action:dialog.findChildren<QPushButton*>()) if(action->isVisible())
+                        QVERIFY(dialog.rect().contains(QRect(action->mapTo(&dialog,QPoint()),action->size())));
+                    QVERIFY(dialog.grab().save(QString(ZZLOGG_UI_QM_DIR)+"/update-redesign-"+state
+                        +(mode==ZzFluentUI::ZzThemeMode::Dark ? "-dark-" : "-light-")+language+".png"));
+                }
+            }
             qApp->removeTranslator(&translator);
         }
     }

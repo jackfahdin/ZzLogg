@@ -2956,6 +2956,30 @@ Channel: %2</translation>
         <source>Open installation log</source>
         <translation>Open installation log</translation>
     </message>
+    <message>
+        <source>What's new</source>
+        <translation>What's new</translation>
+    </message>
+    <message>
+        <source>Unable to check for updates</source>
+        <translation>Unable to check for updates</translation>
+    </message>
+    <message>
+        <source>%1 channel</source>
+        <translation>%1 channel</translation>
+    </message>
+    <message>
+        <source>%1 channel · %2 · %3</source>
+        <translation>%1 channel · %2 · %3</translation>
+    </message>
+    <message>
+        <source>%1 / %2 · %3%</source>
+        <translation>%1 / %2 · %3%</translation>
+    </message>
+    <message>
+        <source>%1 received</source>
+        <translation>%1 received</translation>
+    </message>
 </context>
 <context>
     <name>UpdateSettingsPage</name>

@@ -343,8 +343,9 @@ class UpdateManifestTests(unittest.TestCase):
         self.assertNotIn(secret, result.stdout + result.stderr)
         self.assert_rejected(self.run_signer(remove=['--private-key-file']))
 
-    def test_notes_remain_signed_plain_text_in_all_protocol_languages(self):
-        notes = {'en': '<b>Release</b>\nSecond line', 'zh_CN': '更新说明', 'zh_TW': '更新說明'}
+    def test_notes_remain_signed_text_in_all_protocol_languages(self):
+        notes = {'en': '# Release\n- **Fixed** `search`\n<b>Literal HTML</b>',
+                 'zh_CN': '## 更新说明\n- **修复**', 'zh_TW': '## 更新說明\n- **修復**'}
         notes_path = self.root / 'notes.json'
         notes_path.write_text(json.dumps(notes), encoding='utf-8')
         result = self.run_signer(changes={'--notes-file': str(notes_path)})

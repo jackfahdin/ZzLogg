@@ -292,7 +292,7 @@ def main():
     parser.add_argument('--min-data-schema', required=True)
     parser.add_argument('--max-data-schema', required=True)
     parser.add_argument('--min-os-version', required=True)
-    parser.add_argument('--notes-file', help='Optional JSON object with en, zh_CN and zh_TW plain text')
+    parser.add_argument('--notes-file', help='Optional JSON object with en, zh_CN and zh_TW text (Markdown allowed)')
     parser.add_argument('--key-id', required=True)
     parser.add_argument('--artifact-base-url',
                         help='Override the artifact download base URL (local feed testing)')

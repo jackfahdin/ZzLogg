@@ -5,7 +5,9 @@
 #include "zzlogg/updateqt/updatedownloadservice.h"
 class QLabel;
 class QPushButton;
-class QPlainTextEdit;
+class QTextBrowser;
+class QScrollArea;
+namespace ZzFluentUI { class ZzInfoBar; class ZzProgressRing; }
 class QProgressBar;
 class QFrame;
 class UpdateCheckDialog : public QDialog {
@@ -38,7 +40,7 @@ protected:
 private:
     void refresh();
     bool installAvailable() const;
-    static void setMuted(QLabel* label,bool muted);
+    void refreshNotes(const QString& notes);
     bool dismissed_=false;
     bool updateExecutionAvailable_=false;
     UpdateHandoffState handoffState_=UpdateHandoffState::Idle;
@@ -48,9 +50,14 @@ private:
     zzlogg::updateqt::CheckSnapshot snapshot_;
     zzlogg::updateqt::DownloadSnapshot downloadSnapshot_;
     QDateTime checkedAt_;
-    QLabel *identity_, *status_, *details_, *hint_, *downloadStatus_, *handoffStatus_;
+    QLabel *identity_, *status_, *version_, *details_, *hint_, *downloadStatus_, *notesTitle_;
+    ZzFluentUI::ZzInfoBar* notice_;
+    ZzFluentUI::ZzProgressRing* checking_;
+    QScrollArea* bodyScroll_;
+    QString renderedNotes_;
+    bool notesVisible_ = false;
     QProgressBar* progress_;
-    QPlainTextEdit* notes_;
+    QTextBrowser* notes_;
     QFrame* notesFrame_;
-    QPushButton *cancel_, *later_, *skip_, *download_, *install_, *openLog_;
+    QPushButton *cancel_, *later_, *skip_, *download_, *install_, *openLog_, *check_;
 };

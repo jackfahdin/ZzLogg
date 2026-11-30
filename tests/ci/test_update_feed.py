@@ -36,6 +36,45 @@ class ProductionPublicConfigurationTests(unittest.TestCase):
         self.assertEqual(key.public_bytes_raw().hex(), record['publicKey'])
 
 
+class ReleaseNotesTests(unittest.TestCase):
+    def test_markdown_structure_survives_feed_preparation(self):
+        body = ('# Changes\n\n## Fixes\n\n- **Startup** keeps `--verbose`.\n'
+                '* _Search_ keeps ~~old~~ results.\n'
+                '  - Nested item\n\n> A note\n\n'
+                '```text\npath_name = "a*b"\n```')
+        self.assertEqual(feed.markdown_notes(body),
+                         {'en': body, 'zh_CN': body, 'zh_TW': body})
+
+    def test_links_and_images_keep_labels_without_destinations(self):
+        body = ('## [Changes](https://example.org/releases)\n'
+                '- **[Fixed](https://example.org/fix_(123))**\n'
+                '- ![Preview](https://example.org/image.png "Screenshot")\n'
+                '- [Details][release] and ![Chart][plot]\n'
+                '- [Release][] / [RELEASE] / [unresolved]\n\n'
+                '[release]: https://example.org/release\n'
+                '[plot]: https://example.org/chart.png "Chart"')
+        self.assertEqual(feed.markdown_notes(body)['en'],
+                         '## Changes\n- **Fixed**\n- Preview\n- Details and Chart\n'
+                         '- Release / RELEASE / [unresolved]')
+
+    def test_html_comments_and_tags_are_removed(self):
+        body = '# Changes\n<!-- hidden\ncomment -->\n<b>Fixed</b> &amp; improved'
+        self.assertEqual(feed.markdown_notes(body)['en'], '# Changes\n\nFixed & improved')
+
+    def test_output_is_truncated_at_a_complete_utf8_character(self):
+        notes = feed.markdown_notes('# 更新\n' + '中' * 6000)
+        expected = '# 更新\n' + '中' * 5458
+        self.assertEqual(notes, {'en': expected, 'zh_CN': expected, 'zh_TW': expected})
+        self.assertLessEqual(len(notes['en'].encode('utf-8')), 16 * 1024)
+
+    def test_input_limit_counts_utf8_bytes(self):
+        self.assertEqual(len(feed.markdown_notes('a' * (128 * 1024))['en']), 16 * 1024)
+        for body in ('a' * (128 * 1024 + 1), '中' * 43691, None, 123):
+            with self.subTest(body_type=type(body).__name__):
+                with self.assertRaisesRegex(ValueError, 'input limit'):
+                    feed.markdown_notes(body)
+
+
 class FeedTests(unittest.TestCase):
     def setUp(self):
         self.package = b'verified installer'
@@ -225,9 +264,8 @@ class FeedTests(unittest.TestCase):
         self.assertEqual(self.sign_options['--release-sequence'], '260900')
         self.assertEqual(self.sign_options['--ttl-seconds'], '1209600')
         self.assertEqual(self.sign_options['--private-key-env'], 'ZZLOGG_UPDATE_SIGNING_KEY')
-        self.assertIn('Fixed logs.', self.notes)
+        self.assertEqual(json.loads(self.notes)['en'], '# Changes\n\n**Fixed** logs.')
         self.assertNotIn('hidden', self.notes)
-        self.assertNotIn('**', self.notes)
 
     def test_legacy_stable_renews_without_adding_platforms_or_requiring_appcasts(self):
         del self.info['release_sequence']
@@ -498,7 +536,7 @@ class FeedTests(unittest.TestCase):
         except ValueError:
             self.fail('Editing release notes must not prevent stable renewal')
         current = json.loads(base64.b64decode(json.loads(self.stored['stable.json'])['payload']))
-        self.assertEqual(current['notes']['en'], 'Changes\n\nFixed logs.')
+        self.assertEqual(current['notes']['en'], '# Changes\n\n**Fixed** logs.')
         self.assertEqual(current['artifacts'], [{'sha256': hashlib.sha256(self.package).hexdigest()}])
 
     def test_stable_run_sequence_can_be_renewed_after_publication(self):

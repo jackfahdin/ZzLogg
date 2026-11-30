@@ -2956,6 +2956,30 @@ Channel: %2</source>
         <source>Open installation log</source>
         <translation>開啟安裝日誌</translation>
     </message>
+    <message>
+        <source>What's new</source>
+        <translation>更新內容</translation>
+    </message>
+    <message>
+        <source>Unable to check for updates</source>
+        <translation>暫時無法檢查更新</translation>
+    </message>
+    <message>
+        <source>%1 channel</source>
+        <translation>%1管道</translation>
+    </message>
+    <message>
+        <source>%1 channel · %2 · %3</source>
+        <translation>%1管道 · %2 · %3</translation>
+    </message>
+    <message>
+        <source>%1 / %2 · %3%</source>
+        <translation>%1 / %2 · %3%</translation>
+    </message>
+    <message>
+        <source>%1 received</source>
+        <translation>已下載 %1</translation>
+    </message>
 </context>
 <context>
     <name>UpdateSettingsPage</name>

@@ -67,10 +67,12 @@ ASCII("ZzLogg update manifest v1\n") || ASCII(keyId) || ASCII("\n") || rawPayloa
 | version | YY.MM.PP，每段两位 ASCII 数字，月份 01–12 |
 | minUpdaterProtocol | 正 uint32 整数；当前协议版本为 1 |
 | minDataSchema / maxDataSchema | uint32 整数，前者不能大于后者 |
-| notes | 仅 en、zh_CN、zh_TW，分别最多 16 KiB 的纯文本 |
+| notes | 仅 en、zh_CN、zh_TW，分别最多 16 KiB 的 UTF-8 文本字符串，可含 Markdown |
 | artifacts | 1–16 个载荷，os/arch/distribution 组合唯一 |
 
-发布说明是文本数据，现有 UI 按纯文本显示，不交给 HTML 或富文本解释器。
+发布说明仍是 schema 1 中的文本字符串，不新增字段或改变签名格式；旧客户端可继续按纯文本阅读。发布脚本保留 Markdown 标题、列表、强调、引用与代码标记，过滤 HTML 注释及标签，将常见 Markdown 链接、图片和引用式链接转换为显示文字，移除目标 URL。输入最多 128 KiB，每种语言的输出在完整 UTF-8 字符边界截断到 16 KiB。
+
+新版更新窗口使用禁用 HTML 的 Markdown 阅读器展示说明，并拒绝所有外部及本地资源加载；链接不执行跳转。发布侧的文本整理不是 HTML 安全净化器，客户端必须独立维持这些限制。说明截断可能落在 Markdown 结构中间，阅读器仍须能显示这类不完整文本。
 
 ### 发布载荷
 
