@@ -14,11 +14,13 @@
 #include <QTimer>
 #include <algorithm>
 #include <iterator>
+#include <limits>
 #include <map>
 #include <set>
 
 namespace {
-constexpr quint64 MaxLines = 100000;
+constexpr auto NoPlainTextBoundary = std::numeric_limits<quint64>::max();
+constexpr size_t MaxCheckpoints = 128;
 constexpr int MaxLineLength = 16384;
 constexpr quint64 CheckpointInterval = 1024;
 // key is the stable session/menu token; definition is the KSyntaxHighlighting
@@ -124,7 +126,7 @@ public:
     std::set<quint64> pending;
     KSyntaxHighlighting::State state;
     quint64 nextLine = 0;
-    quint64 plainFrom = MaxLines;
+    quint64 plainFrom = NoPlainTextBoundary;
 };
 
 CodeSyntax::CodeSyntax( ReadLine readLine, LineCount lineCount, QObject* parent )
@@ -211,7 +213,7 @@ void CodeSyntax::invalidate()
     d->state = {};
     d->checkpoints.emplace( 0, d->state );
     d->nextLine = 0;
-    d->plainFrom = MaxLines;
+    d->plainFrom = NoPlainTextBoundary;
     Q_EMIT changed();
 }
 QVector<CodeSyntax::Span> CodeSyntax::formats( quint64 line, bool dark )
@@ -270,8 +272,13 @@ void CodeSyntax::processBatch()
             visibleChanged = true;
         }
         ++d->nextLine;
-        if ( d->nextLine % CheckpointInterval == 0 )
+        if ( d->nextLine % CheckpointInterval == 0 ) {
             d->checkpoints.insert_or_assign( d->nextLine, d->state );
+            // Keep recent states and the initial state. Revisiting evicted
+            // regions replays from a valid checkpoint instead of guessing.
+            if ( d->checkpoints.size() > MaxCheckpoints )
+                d->checkpoints.erase( std::next( d->checkpoints.begin() ) );
+        }
     }
     if ( !d->pending.empty() )
         d->timer.start( 1 );

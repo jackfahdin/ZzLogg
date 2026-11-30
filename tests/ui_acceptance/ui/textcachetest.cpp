@@ -359,6 +359,87 @@ private Q_SLOTS:
         QVERIFY(before != expected);
         QCOMPARE(actual, expected);
     }
+    void highlightsBeyondHundredThousandLines_data() {
+        QTest::addColumn<bool>("appendAfterSearch");
+        QTest::addColumn<QString>("suffix");
+        QTest::addColumn<QByteArray>("content");
+        QTest::newRow("loaded-code") << false << QString("cpp") << QByteArray("int marker = 42;\n");
+        QTest::newRow("growing-log") << true << QString("log")
+            << QByteArray("2026-11-30 10:00:00 ERROR marker 42\n");
+    }
+    void highlightsBeyondHundredThousandLines() {
+        QFETCH(bool, appendAfterSearch);
+        QFETCH(QString, suffix);
+        QFETCH(QByteArray, content);
+        auto& config = Configuration::get();
+        const auto enabled = config.mainSearchHighlight();
+        const auto color = config.mainSearchBackColor();
+        const auto variate = config.variateMainSearchHighlight();
+        const auto restore = qScopeGuard([&] {
+            config.setEnableMainSearchHighlight(enabled);
+            config.setMainSearchBackColor(color);
+            config.setVariateMainSearchHighlight(variate);
+        });
+        const QColor highlightColor("#f4cd13");
+        config.setEnableMainSearchHighlight(true);
+        config.setVariateMainSearchHighlight(false);
+        config.setMainSearchBackColor(highlightColor);
+        const auto largeFile = root_.filePath("large." + suffix);
+        QFile file(largeFile);
+        QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        const int initialLines = appendAfterSearch ? 100000 : 100100;
+        for (int i = 0; i < initialLines; ++i)
+            file.write(content);
+        file.close();
+        MainWindow window{WindowSession{std::make_shared<Session>(), "large-highlight", 0}};
+        window.resize(1000, 700);
+        window.show();
+        window.loadFileNonInteractive(largeFile);
+        auto* crawler = window.findChild<CrawlerWidget*>();
+        QVERIFY(crawler);
+        QTRY_VERIFY_WITH_TIMEOUT(CrawlerAccess::loaded(*crawler), 10000);
+        auto* main = crawler->findChild<LogMainView*>();
+        auto* filtered = crawler->findChild<FilteredView*>();
+        auto* edit = crawler->findChild<QComboBox*>("mainSearchEdit");
+        auto* search = crawler->findChild<QToolButton*>("mainSearchButton");
+        auto* combination = crawler->findChild<QToolButton*>("booleanButton");
+        auto* regex = crawler->findChild<QToolButton*>("useRegexpButton");
+        auto* syntax = crawler->findChild<CodeSyntax*>();
+        auto* refresh = crawler->findChild<QToolButton*>("searchRefreshButton");
+        QVERIFY(main && filtered && edit && search && combination && regex && syntax && refresh);
+        refresh->setChecked(true);
+        regex->setChecked(false);
+        combination->setChecked(true);
+        edit->setCurrentText("\"marker\" and not(\"missing\")");
+        search->click();
+        QTRY_COMPARE_WITH_TIMEOUT(CrawlerAccess::matches(*crawler), initialLines, 10000);
+        if (appendAfterSearch) {
+            QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Append));
+            for (int i = initialLines; i < 100100; ++i)
+                file.write(content);
+            file.close();
+            QTRY_COMPARE_WITH_TIMEOUT(CrawlerAccess::matches(*crawler), 100100, 15000);
+        }
+        const auto containsColor = [](AbstractLogView* view, const QColor& expected) {
+            QApplication::processEvents();
+            view->viewport()->repaint();
+            const auto image = view->viewport()->grab().toImage();
+            for (int y = 0; y < image.height(); ++y)
+                for (int x = 0; x < image.width(); ++x)
+                    if (image.pixelColor(x, y) == expected) return true;
+            return false;
+        };
+        for (auto* view : QList<AbstractLogView*>{main, filtered}) {
+            for (int line : {99998, 100000, 100050}) {
+                view->verticalScrollBar()->setValue(line);
+                QTRY_VERIFY(containsColor(view, highlightColor));
+                const bool dark = view->palette().color(QPalette::Base).lightness() < 128;
+                QTRY_VERIFY_WITH_TIMEOUT(!syntax->formats(static_cast<quint64>(line), dark).isEmpty(), 60000);
+                const auto syntaxColor = syntax->formats(static_cast<quint64>(line), dark).front().color;
+                QTRY_VERIFY_WITH_TIMEOUT(containsColor(view, syntaxColor), 60000);
+            }
+        }
+    }
     void combinedSearchHighlights_data() {
         QTest::addColumn<QString>("expression");
         QTest::addColumn<QString>("visiblePattern");

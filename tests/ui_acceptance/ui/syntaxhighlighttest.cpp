@@ -100,7 +100,7 @@ private Q_SLOTS:
         QTest::qWait( 30 );
         QCOMPARE( changed.count(), count );
     }
-    void refusesOversizedInputAndFarLines()
+    void refusesOversizedInput()
     {
         int reads = 0;
         CodeSyntax syntax(
@@ -110,14 +110,37 @@ private Q_SLOTS:
             },
             [] { return quint64( 200000 ); } );
         syntax.setLanguage( "java" );
-        QVERIFY( syntax.formats( 100000, false ).isEmpty() );
-        QTest::qWait( 20 );
-        QCOMPARE( reads, 0 );
         QSignalSpy changed( &syntax, &CodeSyntax::changed );
         syntax.formats( 5, false );
         QTRY_VERIFY( changed.count() > 0 );
         QCOMPARE( reads, 1 );
         QCOMPARE( syntax.plainTextFrom(), quint64( 0 ) );
+    }
+    void continuesBeyondFormerLineLimit()
+    {
+        quint64 reads = 0;
+        CodeSyntax syntax([&](quint64 line) {
+            ++reads;
+            if (line == 500 || line == 99999) return QString("/* comment");
+            if (line == 505 || line == 100002) return QString("*/ int outside = 2;");
+            return QString("int marker = 1;");
+        }, [] { return quint64{140100}; });
+        syntax.setLanguage("cpp");
+        syntax.formats(100001, false);
+        QTRY_VERIFY_WITH_TIMEOUT(reads > 0, 1000);
+        QTRY_VERIFY_WITH_TIMEOUT(!syntax.formats(100001, false).isEmpty(), 60000);
+        QCOMPARE(syntax.formats(100001, false).size(), 1);
+        const auto comment = syntax.formats(100001, false).front().color;
+        QTRY_VERIFY(!syntax.formats(100002, false).isEmpty());
+        QVERIFY(syntax.formats(100002, false).back().color != comment);
+        QTRY_VERIFY_WITH_TIMEOUT(!syntax.formats(140000, false).isEmpty(), 60000);
+        // Revisit an older region after checkpoint eviction; the initial state
+        // must still be available to reconstruct its opening comment.
+        QTRY_VERIFY(!syntax.formats(501, false).isEmpty());
+        QCOMPARE(syntax.formats(501, false).front().color, comment);
+        // Revisit a line before the boundary using the saved multiline state.
+        QTRY_VERIFY(!syntax.formats(99999, false).isEmpty());
+        QCOMPARE(syntax.formats(99999, false).front().color, comment);
     }
     void randomJump()
     {
