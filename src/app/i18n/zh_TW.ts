@@ -2675,10 +2675,6 @@ nand  兩者不同時符合；nor  兩者都不符合
         <translation>請先下載並驗證更新，再進行安裝。</translation>
     </message>
     <message>
-        <source>Install in place is not available for this build.</source>
-        <translation>此建置不支援就地安裝更新。</translation>
-    </message>
-    <message>
         <source>Release %1</source>
         <translation>發佈版本 %1</translation>
     </message>

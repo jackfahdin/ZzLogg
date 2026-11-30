@@ -2675,10 +2675,6 @@ Lines containing error but not debug.</translation>
         <translation>Download and verify the update before installing.</translation>
     </message>
     <message>
-        <source>Install in place is not available for this build.</source>
-        <translation>Install in place is not available for this build.</translation>
-    </message>
-    <message>
         <source>Release %1</source>
         <translation>Release %1</translation>
     </message>

@@ -122,7 +122,8 @@ private Q_SLOTS:
         QVERIFY(hint->text().contains("this installation"));
         dialog.setSnapshot(availableRelease());
         dialog.setDownloadSnapshot({DownloadStatus::Verified, 100, 100, {}, "cache/package"});
-        QVERIFY(hint->text().contains("not available"));
+        QVERIFY(hint->text().isEmpty());
+        QVERIFY(hint->isHidden());
         dialog.setUpdateExecutionAvailable(true);
         QVERIFY(!hint->text().contains("not available"));
         QVERIFY(hint->text().contains("install"));

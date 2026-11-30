@@ -387,8 +387,6 @@ void UpdateCheckDialog::refresh()
         hintText=tr("The update package is verified. You can install it now.");
     else if(updateExecutionAvailable_)
         hintText=tr("Download and verify the update before installing.");
-    else if(snapshot_.status==CheckStatus::Available)
-        hintText=tr("Install in place is not available for this build.");
     hint_->setText(hintText);
     hint_->setVisible(!hintText.isEmpty());
 

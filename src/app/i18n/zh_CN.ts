@@ -2675,10 +2675,6 @@ nand  两者不同时匹配；nor  两者都不匹配
         <translation>请先下载并验证更新，再进行安装。</translation>
     </message>
     <message>
-        <source>Install in place is not available for this build.</source>
-        <translation>此构建不支持就地安装更新。</translation>
-    </message>
-    <message>
         <source>Release %1</source>
         <translation>发布版本 %1</translation>
     </message>
