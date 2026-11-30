@@ -709,7 +709,7 @@ void testProtocolHappy(const fs::path& root,const fs::path& fixtureExe) {
     check(proceedWhenExited(drive.coordinator,drive.app.process)==CoordinationResult::ProceedSent,"Proceed gated");
     ProcessIdentity self; self.open(GetCurrentProcessId());
     const auto finished=drive.coordinator.finish(after(30000));
-    check(finished==(self.elevated()?CoordinationResult::ManualRestartRequired:CoordinationResult::Complete),
+    check(finished==CoordinationResult::Complete,
         "engine completes the gated transaction");
     check(readText(drive.sc.install,L"small.txt")=="new-small" && !fs::exists(drive.sc.install/L"deleted.txt")
         && readText(drive.sc.install,L"created.txt")=="new-created" && readText(drive.sc.install,L"unknown.txt")=="user-data",

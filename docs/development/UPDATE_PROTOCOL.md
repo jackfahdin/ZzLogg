@@ -331,7 +331,7 @@ DACL 仅授权精确登录 SID；客户端使用 SECURITY_IDENTIFICATION。双�
 消费；其中路径参数表示普通用户协调进程/测试替身，不授予安装能力。`start()` 或 Hello/Ready
 成功均不能授权应用退出，只有活着且已认证的对端 AwaitingAppExit 才允许 `canCommitExit()`。
 取消、握手失败/超时或提前退出均失败关闭。Complete 消息后还要等待真实进程退出，不能把窗口
-关闭或一条退出消息当作进程结束；已提权宿主返回 `ManualRestartRequired`，本阶段不执行重启。
+关闭或一条退出消息当作进程结束；完成结果不再因原进程提权而要求手动重启，重启保持原用户、会话和提权状态。
 
 `finish(deadline)` 在对端仍存活时返回 `PeerRunning`。取消/超时后析构立即断连，并将该进程和
 运行副本租约交给内部清理线程，避免调用线程无限等待；清理线程不携带线程归属的 InstallLock。
@@ -451,7 +451,8 @@ InstallerLaunchFailed；63 = RelayFailed；64 = RestartPending。
    以 PreparationFailed 失败关闭。
 7. 应用真实退出后协调者发 Proceed，引擎才开始事务；Complete 后协调者复核
    登记/标记/清单，以原用户身份重启应用（仅 `--data-dir` 参数，目录作用域
-   单实例端点有界确认）；已提权宿主返回 ManualRestartRequired，不自动重启。
+   单实例端点与 StartupReady 有界确认）；原应用已提权时仍保持其权限自动重启。
+   启动超时后继续观察同一个候选，就绪则关闭反馈窗口，候选退出则允许用户重试；重试重新校验目录身份和安装标记。
 
 ### 事务日志与受保护事务目录
 

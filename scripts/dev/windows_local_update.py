@@ -165,14 +165,11 @@ def serve(args):
     data.mkdir(parents=True, exist_ok=True)
     import ctypes
     if ctypes.windll.shell32.IsUserAnAdmin():
-        print('This terminal is elevated: installation may require a manual restart. '
-              'Use a non-elevated terminal to test automatic restart.', flush=True)
+        print('This terminal is elevated: testing restart with the same administrator privileges.', flush=True)
     print('Close all existing ZzLogg instances before continuing. Keep this terminal open.', flush=True)
     print(f'Test session/configuration directory: {data}', flush=True)
     acceptance = []
     if args.verify:
-        if ctypes.windll.shell32.IsUserAnAdmin():
-            raise ValueError('Use a non-elevated terminal for automatic-restart acceptance')
         acceptance = ['--acceptance-report', WORK / f'acceptance-{args.version}.json',
                       '--acceptance-data-dir', data]
     run([sys.executable, '-u', ROOT / 'scripts/dev/local_update_feed.py',

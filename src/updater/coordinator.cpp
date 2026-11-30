@@ -26,7 +26,9 @@ struct Coordinator::Impl {
     RuntimeCopy copy;ProcessIdentity process;LocalChannel channel;
     TransactionId transaction{};SessionToken token{};std::unique_ptr<HandoffSession> session;
     ProcessIdentity application;
-    bool elevated=false,failed=false,completeReceived=false,applicationHeld=false,proceedSent=false;
+    bool failed=false,completeReceived=false,applicationHeld=false,proceedSent=false;
+    bool restartAttempted=false,restartConfirmed=false;
+    DWORD restartError=ERROR_SUCCESS;
     // Installer-chain state (startInstaller composition only).
     bool installerChain=false,requireElevatedPeer=true,finishedOk=false;
     std::wstring installRoot,dataDirectory,credential;
@@ -107,7 +109,7 @@ bool Coordinator::start(const std::wstring& source,const std::wstring& base,cons
         if(!impl_->application.adopt(raw,application->stamp()))return false;
         impl_->applicationHeld=true;
     }
-    impl_->elevated=self.elevated();impl_->session=std::make_unique<HandoffSession>(impl_->transaction,impl_->token);
+    impl_->session=std::make_unique<HandoffSession>(impl_->transaction,impl_->token);
     ChildLaunchRequest launch;
     launch.transaction=impl_->transaction;launch.token=impl_->token;launch.reservedIdentity=reservedIdentity;
     launch.dataDirectory=request.dataDirectory;launch.installerPath=request.installerPath;
@@ -126,6 +128,7 @@ bool Coordinator::startInstaller(const InstallerRequest& request,const Directory
     if(application && !application->handle())return false;
     ProcessIdentity self;
     if(!self.open(GetCurrentProcessId()))return false;
+    if(application && (!self.samePrincipal(*application) || self.elevated()!=application->elevated()))return false;
     // The locator doubles as the journal txid and the credential file name;
     // it must satisfy the engine's parseTxid acceptance exactly.
     do {
@@ -140,7 +143,7 @@ bool Coordinator::startInstaller(const InstallerRequest& request,const Directory
         if(!impl_->application.adopt(raw,application->stamp()))return false;
         impl_->applicationHeld=true;
     }
-    impl_->elevated=self.elevated();
+
     impl_->installerChain=true;impl_->requireElevatedPeer=options.requireElevatedPeer;
     impl_->installRoot=request.installRoot;impl_->dataDirectory=request.dataDirectory;
     // Pin the registered directory identity for the restart recheck: the
@@ -225,52 +228,83 @@ CoordinationResult Coordinator::finish(Deadline deadline){
     }
     if(WaitForSingleObject(impl_->process.handle(),remaining(deadline))!=WAIT_OBJECT_0)return CoordinationResult::PeerRunning;
     DWORD code=0;if(!GetExitCodeProcess(impl_->process.handle(),&code) || code!=0){impl_->abort();return CoordinationResult::Failed;}
-    if(impl_->elevated)return CoordinationResult::ManualRestartRequired;
     impl_->finishedOk=true;
     return CoordinationResult::Complete;
 }
 CoordinationResult Coordinator::restart(Deadline deadline){
     // Single-shot: a second call can never launch another GUI instance.
-    if(!impl_->installerChain || !impl_->finishedOk || impl_->failed || impl_->elevated
-        || impl_->restarted.handle())return CoordinationResult::Failed;
-    const auto fail=[]{return CoordinationResult::RestartFailed;};
+    if(!impl_->installerChain || !impl_->finishedOk || impl_->failed || impl_->restartAttempted)
+        return CoordinationResult::Failed;
+    impl_->restartAttempted=true;
+    impl_->restartError=ERROR_SUCCESS;
+    const auto fail=[&](DWORD error) {
+        impl_->restartError=error;
+        return CoordinationResult::RestartFailed;
+    };
     // Registration recheck: the directory must still be the pinned registered
     // installation with a consistent marker and manifest, and the new main
     // executable must be present inside it.
     DirectoryIdentity current{};
     if(!InstallationActivity::probeIdentity(impl_->installRoot,current)
         || current.volumeSerial!=impl_->installIdentity.volumeSerial || current.fileId!=impl_->installIdentity.fileId)
-        return fail();
+        return fail(ERROR_INVALID_DATA);
     const auto image=impl_->installRoot+L"\\ZzLogg.exe";
     if(!filePrefix(impl_->installRoot+L"\\.zzlogg-install-root","ZzLogg ")
         || !filePrefix(impl_->installRoot+L"\\.zzlogg-files.manifest","ZZTXMAN1")
-        || !filePresent(image))return fail();
+        || !filePresent(image))return fail(ERROR_INVALID_DATA);
     // finish() proved the transaction engine exited successfully. Close the
     // observer before creating the GUI: merely retaining an unowned mutex
     // makes InstallationActivity::enter reject the new process.
     impl_->directoryObserver.reset();
-    // Ordinary-user relaunch: the coordinator never elevates the GUI, and
-    // only the bounded --data-dir value rides the command line.
+    // Inherit the coordinator token: bootstrap verified it matches the original
+    // application, including elevation. The elevated engine never launches the GUI.
+    // Only the bounded --data-dir value rides the command line.
     std::wstring command=quoteWindowsArgument(image);
     if(!impl_->dataDirectory.empty())command+=L" --data-dir "+quoteWindowsArgument(impl_->dataDirectory);
     STARTUPINFOW startup{};startup.cb=sizeof(startup);PROCESS_INFORMATION launched{};
     if(!CreateProcessW(image.c_str(),command.data(),nullptr,nullptr,FALSE,0,nullptr,impl_->installRoot.c_str(),&startup,&launched))
-        return fail();
+        return fail(GetLastError());
     Handle thread(launched.hThread),process(launched.hProcess);
     FILETIME created{},exited{},kernel{},user{};
-    if(!GetProcessTimes(process.get(),&created,&exited,&kernel,&user))return fail();
+    const bool timesKnown=GetProcessTimes(process.get(),&created,&exited,&kernel,&user)!=FALSE;
     ProcessIdentity restarted;
-    if(!restarted.adopt(process.release(),{launched.dwProcessId,(uint64_t(created.dwHighDateTime)<<32)|created.dwLowDateTime}))
-        return fail();
+    const bool adopted=restarted.adopt(process.release(),
+        {launched.dwProcessId,(uint64_t(created.dwHighDateTime)<<32)|created.dwLowDateTime});
+    ProcessIdentity self;
+    const bool sameIdentity=timesKnown && adopted && self.open(GetCurrentProcessId())
+        && self.samePrincipal(restarted) && self.elevated()==restarted.elevated();
     // The coordinator owns the launched candidate until its own destruction,
     // whatever the confirmation outcome; it is never terminated by name.
     impl_->restarted=std::move(restarted);
-    // Bounded startup confirmation: process alive AND the directory-scoped
-    // single-instance endpoint present. Installation completion is never
-    // treated as startup health.
-    return confirmApplicationStarted(impl_->restarted.handle(),impl_->installIdentity,deadline)
-        ?CoordinationResult::Restarted:fail();
+    if(!sameIdentity)return fail(ERROR_ACCESS_DENIED);
+    return confirmRestart(deadline);
 }
+CoordinationResult Coordinator::confirmRestart(Deadline deadline) {
+    if(!impl_->finishedOk || impl_->failed || !impl_->restarted.handle())return CoordinationResult::Failed;
+    ProcessIdentity self;
+    if(!self.open(GetCurrentProcessId()) || !self.samePrincipal(impl_->restarted)
+        || self.elevated()!=impl_->restarted.elevated())return CoordinationResult::Failed;
+    if(!confirmApplicationStarted(impl_->restarted.handle(),impl_->installIdentity,deadline)) {
+        impl_->restartError=WaitForSingleObject(impl_->restarted.handle(),0)==WAIT_OBJECT_0
+            ?ERROR_PROCESS_ABORTED:WAIT_TIMEOUT;
+        return CoordinationResult::RestartFailed;
+    }
+    impl_->restartConfirmed=true;impl_->restartError=ERROR_SUCCESS;
+    return CoordinationResult::Restarted;
+}
+bool Coordinator::canRetryRestart() const {
+    return impl_->installerChain && impl_->finishedOk && !impl_->failed
+        && impl_->restartAttempted && !impl_->restartConfirmed
+        && (!impl_->restarted.handle()
+            || WaitForSingleObject(impl_->restarted.handle(),0)==WAIT_OBJECT_0);
+}
+CoordinationResult Coordinator::retryRestart(Deadline deadline) {
+    if(!canRetryRestart())return CoordinationResult::Failed;
+    impl_->restarted=ProcessIdentity{};
+    impl_->restartAttempted=false;
+    return restart(deadline);
+}
+DWORD Coordinator::restartError() const {return impl_->restartError;}
 void Coordinator::releaseDirectoryObserver(){impl_->directoryObserver.reset();}
 void Coordinator::cancel(Deadline deadline){
     if(impl_->session && !impl_->failed){impl_->channel.send(impl_->message(MessageKind::Cancel),deadline);impl_->session->accept(impl_->message(MessageKind::Cancel));}

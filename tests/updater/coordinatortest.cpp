@@ -161,8 +161,7 @@ void clearChainEnv() {
 }
 // Drives the installer chain to a completed transaction: real reservation,
 // fixture launcher, credential-file engine, real application exit, Proceed
-// gate, and a final result of Complete (1) or ManualRestartRequired (2) on an
-// elevated harness; 0 on any failure.
+// gate, and a final result of Complete (1), including elevated runs; 0 on failure.
 struct ChainDrive {
     InstallationActivity activity;DirectoryIdentity reserved{};
     AppStandin app;Coordinator coordinator;LaunchCapture capture;
@@ -194,7 +193,7 @@ int driveChainToComplete(ChainDrive& drive,const fs::path& fixtureExe,const fs::
     // held on its behalf. Only the coordinator's observer now keeps the gate shut.
     drive.activity.cancelUpdate();
     const auto finished=drive.coordinator.finish(after(5000));
-    return finished==CoordinationResult::Complete?1:finished==CoordinationResult::ManualRestartRequired?2:0;
+    return finished==CoordinationResult::Complete?1:0;
 }
 }
 int runCoordinatorTest(int argc,wchar_t** argv) {
@@ -270,7 +269,7 @@ int runCoordinatorTest(int argc,wchar_t** argv) {
         check(proceedWhenExited(coordinator,app.process)==CoordinationResult::ProceedSent,"Proceed sent only after real application exit");
         if(m==L"linger")check(coordinator.finish(after(50))==CoordinationResult::PeerRunning,"Complete message cannot substitute actual process exit");
         auto completed=coordinator.finish(after(2000));ProcessIdentity self;self.open(GetCurrentProcessId());
-        check(completed==(self.elevated()?CoordinationResult::ManualRestartRequired:CoordinationResult::Complete),"final exit observed and elevation restart policy applied");
+        check(completed==CoordinationResult::Complete,"final exit observed regardless of original elevation");
     }
     SetEnvironmentVariableW(L"ZZLOGG_HANDOFF_FIXTURE",nullptr);
     {
@@ -290,7 +289,7 @@ int runCoordinatorTest(int argc,wchar_t** argv) {
         check(proceedWhenExited(c,app.process)==CoordinationResult::ProceedSent,"Proceed sent immediately after real exit");
         check(c.proceedIfExited(after(200))==CoordinationResult::ProceedSent,"Proceed is never repeated");
         ProcessIdentity self;self.open(GetCurrentProcessId());
-        check(c.finish(after(3000))==(self.elevated()?CoordinationResult::ManualRestartRequired:CoordinationResult::Complete),
+        check(c.finish(after(3000))==CoordinationResult::Complete,
             "gated transaction completes after Proceed");
         const std::vector<std::wstring> expected{L"datadir="+dataDirectory,L"kind=2",L"kind=4",L"kind=8"};
         check(recordLines(recordPath)==expected,"fixture observed Ready CommitExit Proceed in order with the data directory");
@@ -515,7 +514,7 @@ int runCoordinatorTest(int argc,wchar_t** argv) {
         const auto base=root/L"chain";
         ChainDrive drive;
         const auto chainResult=driveChainToComplete(drive,source,base,L"ok",L"ok");
-        check(chainResult!=0,"installer chain reaches a completed transaction");
+        check(chainResult==1,"installer chain reaches a completed transaction");
         if(chainResult!=0) {
             const auto locator=drive.capture.arguments.size()>15?drive.capture.arguments.substr(15):std::wstring();
             check(drive.capture.arguments.rfind(L"/ZzLoggUpgrade=",0)==0 && locatorShape(locator),
@@ -527,20 +526,26 @@ int runCoordinatorTest(int argc,wchar_t** argv) {
             {InstallLock lock;const auto claim=lock.acquire(drive.installRoot.wstring());
               check(claim==InstallLockError::Blocked || claim==InstallLockError::Abandoned,
                   "coordinator observer keeps the reservation gate closed across the chain");}
-            if(chainResult!=1) {
-                std::cout<<"elevated harness: restart covered by ManualRestartRequired semantics"<<std::endl;
-            } else {
+            if(chainResult==1) {
                 check(drive.coordinator.restart(after(5000))==CoordinationResult::Restarted,
                     "fixture GUI restarted and endpoint-confirmed");
                 const auto lines=recordLines(drive.recordPath);
-                check(lines.size()==6 && lines[0]==L"installer switch="+drive.capture.arguments
+                check(lines.size()==7 && lines[0]==L"installer switch="+drive.capture.arguments
                     && lines[1]==L"engine txid="+locator
                     && lines[2]==L"kind=2" && lines[3]==L"kind=4" && lines[4]==L"kind=8",
                     "fixture observed switch, engine bootstrap and the gated protocol in order");
-                check(lines.size()==6 && lines[5].rfind(L"gui pid=",0)==0
+                check(lines.size()==7 && lines[6]==L"gui entered=1" && lines[5].rfind(L"gui pid=",0)==0
                     && lines[5].find(L" datadir="+drive.dataDir.wstring())!=std::wstring::npos,
                     "restarted GUI received exactly the bootstrap data directory");
                 const auto guiPid=guiPidFromRecord(lines);
+                ProcessIdentity original,restarted;
+                check(original.open(GetCurrentProcessId()) && restarted.open(guiPid)
+                    && original.samePrincipal(restarted)
+                    && original.elevated()==restarted.elevated(),
+                    "restart preserves user, logon session and elevation");
+                check(!drive.coordinator.canRetryRestart(),"live candidate cannot be restarted twice");
+                check(drive.coordinator.retryRestart(after(100))==CoordinationResult::Failed,
+                    "retry cannot spawn a second live GUI");
                 check(guiPid && waitPidExit(guiPid,10000),"fixture GUI exits on its own");
                 check(drive.coordinator.restart(after(500))!=CoordinationResult::Restarted
                     && recordLines(drive.recordPath).size()==lines.size(),
@@ -610,21 +615,51 @@ int runCoordinatorTest(int argc,wchar_t** argv) {
             const auto base=root/(std::wstring(L"restart-")+mode);
             ChainDrive drive;
             const auto chainResult=driveChainToComplete(drive,source,base,mode,mode);
-            check(chainResult!=0,"restart-confirmation chain completes");
-            if(chainResult!=1) {
-                std::cout<<"elevated harness: restart confirmation covered by ManualRestartRequired semantics"<<std::endl;
-            } else {
+            check(chainResult==1,"restart-confirmation chain completes");
+            if(chainResult==1) {
                 check(drive.coordinator.restart(after(4000))==CoordinationResult::RestartFailed,
                     mode==std::wstring(L"die")?"early-death GUI fails startup confirmation"
                         :"GUI without the single-instance endpoint fails startup confirmation");
                 const auto lines=recordLines(drive.recordPath);
                 check(recordHasGui(lines),"failed confirmation still launched the candidate GUI");
                 const auto guiPid=guiPidFromRecord(lines);
+                if(mode==std::wstring(L"noendpoint")) {
+                    check(!drive.coordinator.canRetryRestart(),"unready live candidate prevents duplicate launch");
+                    check(drive.coordinator.retryRestart(after(100))==CoordinationResult::Failed,
+                        "retry refuses a live unready candidate");
+                }
                 check(guiPid && waitPidExit(guiPid,15000),"candidate GUI exits on its own");
+                check(drive.coordinator.canRetryRestart(),"exited failed candidate can be retried");
+                SetEnvironmentVariableW(L"ZZLOGG_FIXTURE_GUI",L"ok");
+                check(drive.coordinator.retryRestart(after(5000))==CoordinationResult::Restarted,
+                    "explicit retry starts and confirms a replacement candidate");
+                const auto retryLines=recordLines(drive.recordPath);
+                DWORD retryPid=0;
+                for(const auto& line:retryLines)
+                    if(line.rfind(L"gui pid=",0)==0)retryPid=std::wcstoul(line.substr(8).c_str(),nullptr,10);
+                check(retryPid && retryPid!=guiPid && waitPidExit(retryPid,10000),"retry candidate exits cleanly");
             }
             clearChainEnv();drive.activity.cancelUpdate();
             std::error_code ec;fs::remove_all(base,ec);
         }
+    }
+    {
+        ChainDrive drive;
+        const auto base=root/L"late-ready";
+        check(driveChainToComplete(drive,source,base,L"late",L"late-ready")==1,
+            "delayed startup chain completes");
+        check(drive.coordinator.restart(after(200))==CoordinationResult::RestartFailed,
+            "delayed readiness does not report premature success");
+        check(!drive.coordinator.canRetryRestart(),"live delayed GUI cannot be duplicated");
+        check(drive.coordinator.confirmRestart(after(4000))==CoordinationResult::Restarted,
+            "existing candidate can become ready after initial timeout");
+        const auto lines=recordLines(drive.recordPath);
+        check(std::count_if(lines.begin(),lines.end(),[](const auto& line) {
+            return line.rfind(L"gui pid=",0)==0;
+        })==1,"late confirmation never launches a second candidate");
+        check(waitPidExit(guiPidFromRecord(lines),10000),"delayed candidate exits cleanly");
+        clearChainEnv();drive.activity.cancelUpdate();
+        std::error_code error;fs::remove_all(base,error);
     }
     {
         // Registration recheck before restart: removing the marker after a
@@ -634,14 +669,14 @@ int runCoordinatorTest(int argc,wchar_t** argv) {
         const auto base=root/L"recheck";
         ChainDrive drive;
         const auto chainResult=driveChainToComplete(drive,source,base,L"recheck",L"ok");
-        check(chainResult!=0,"recheck chain completes");
-        if(chainResult!=1) {
-            std::cout<<"elevated harness: registration recheck covered by ManualRestartRequired semantics"<<std::endl;
-        } else {
+        check(chainResult==1,"recheck chain completes");
+        if(chainResult==1) {
             check(fs::remove(drive.installRoot/L".zzlogg-install-root"),"marker really removed");
             check(drive.coordinator.restart(after(3000))==CoordinationResult::RestartFailed,
                 "missing marker refuses the restart after a completed transaction");
             check(!recordHasGui(recordLines(drive.recordPath)),"refused restart never launches the GUI");
+            check(drive.coordinator.retryRestart(after(3000))==CoordinationResult::RestartFailed
+                && !recordHasGui(recordLines(drive.recordPath)),"retry repeats registration checks");
         }
         clearChainEnv();drive.activity.cancelUpdate();
         std::error_code ec;fs::remove_all(base,ec);

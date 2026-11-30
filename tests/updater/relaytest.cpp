@@ -312,10 +312,9 @@ int runRelayTest(int argc,wchar_t** argv) {
         good.packageSha256=fileSha256(installer);
         makeInstallRoot(good.installRoot,installer);
         fs::create_directories(good.dataDirectory);
-        // An elevated harness never restarts the application as the original
-        // user; the completed transaction reports the pending restart instead.
+        // Elevated and ordinary runs both restart using the original token.
         ProcessIdentity self;self.open(GetCurrentProcessId());
-        const int completed=self.elevated()?RestartPending:0;
+        const int completed=0;
         RelayObservation observed;
         check(runRelayChain(relay,root,good,observed)==completed,"fixture relay completes the chain");
         check(observed.awaitingBeforeCommit,
@@ -323,9 +322,12 @@ int runRelayTest(int argc,wchar_t** argv) {
         check(observed.proceedAfterApplicationExit,
             "Proceed was released only after the application process really exited");
         awaitRestartedGui(chain/L"record.txt");
+        check(readLines(fs::path(good.dataDirectory)/L"logs"/L"feedback.txt")
+            ==std::vector<std::wstring>{L"closing",L"installing",L"restarting",L"complete"},
+            "feedback tracks actual exit, install and confirmed restart in order");
         const auto report=readLines(fs::path(good.dataDirectory)/L"logs"/L"update-last.log");
         check(std::any_of(report.begin(),report.end(),[&](const std::wstring& line) {
-            return line.find(self.elevated()?L"result=manual_restart_required":L"result=complete")!=std::wstring::npos;
+            return line.find(L"result=complete")!=std::wstring::npos;
         }),"relay writes durable final result after completion");
 
         const auto failedRoot=root/L"failed-chain";
@@ -345,6 +347,9 @@ int runRelayTest(int argc,wchar_t** argv) {
         for(int tries=0;tries<600 && !hasGuiDataDirectory(readLines(failedRecord),good.dataDirectory);++tries)
             Sleep(ObservationPollMs);
         awaitRestartedGui(failedRecord);
+        check(readLines(fs::path(good.dataDirectory)/L"logs"/L"feedback.txt")
+            ==std::vector<std::wstring>{L"closing",L"installing",L"install_failed"},
+            "failed transaction reports installation failure without startup success");
         const auto failedReport=readLines(fs::path(good.dataDirectory)/L"logs"/L"update-last.log");
         check(std::any_of(failedReport.begin(),failedReport.end(),[](const std::wstring& line) {
             return line.find(L"result=failed")!=std::wstring::npos;

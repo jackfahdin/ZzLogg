@@ -73,7 +73,7 @@ bool relaunchAfterFailedTransaction(const std::wstring& installRoot,const std::w
     return false;
 }
 }
-int runInstallRelay(ChildBootstrap& bootstrap,const CoordinatorOptions& options) {
+int runInstallRelay(ChildBootstrap& bootstrap,const CoordinatorOptions& options,UpdateFeedback* feedback) {
     UpdateLog log(bootstrap.data().dataDirectory);
     std::string stage="bootstrap";
     log.line("stage="+stage);
@@ -88,10 +88,14 @@ int runInstallRelay(ChildBootstrap& bootstrap,const CoordinatorOptions& options)
     if(!data.installerPath[0]) {log.line("result=failed stage=package code=execution_disabled");return fail(channel,message,ExecutionDisabled);}
     if(!packageUnchanged(data)) {log.line("result=failed stage=package code=package_rejected");return fail(channel,message,PackageRejected);}
     Coordinator coordinator;
+    bool exitCommitted=false;
     const auto failed=[&](int code) {
         log.peerExit(coordinator.process());
         log.line("result=failed stage="+stage+" code="+std::to_string(code));
-        return fail(channel,message,code);
+        const int result=fail(channel,message,code);
+        if(exitCommitted && feedback)
+            while(feedback->failure(false,false,code)==UpdateAction::Refresh){}
+        return result;
     };
     const auto enter=[&](const char* next) {stage=next;log.line("stage="+stage);};
     const InstallerRequest request{data.installerPath,data.installRoot,data.dataDirectory};
@@ -112,6 +116,8 @@ int runInstallRelay(ChildBootstrap& bootstrap,const CoordinatorOptions& options)
     enter("commit_exit");
     const auto commit=channel.receive(after(timing::CommitExitMs));
     if(!commit || commit->kind!=MessageKind::CommitExit)return failed(RelayFailed);
+    exitCommitted=true;
+    if(feedback)feedback->stage(UpdateStage::Closing);
     if(!coordinator.commitExit(after(timing::ControlMs)))return failed(RelayFailed);
     // Proceed is never released before the GUI process has really exited.
     enter("wait_application_exit");
@@ -122,11 +128,12 @@ int runInstallRelay(ChildBootstrap& bootstrap,const CoordinatorOptions& options)
         if(proceeded==CoordinationResult::PeerRunning)Sleep(ProceedPollMs);
     }
     if(proceeded!=CoordinationResult::ProceedSent)return failed(RelayFailed);
+    if(feedback)feedback->stage(UpdateStage::Installing);
     enter("install");
     const auto finished=coordinator.finish(after(timing::InstallMs));
     if(finished!=CoordinationResult::Complete) {
         DWORD engineCode=STILL_ACTIVE;
-        if(finished!=CoordinationResult::ManualRestartRequired && coordinator.process().handle()
+        if(coordinator.process().handle()
             && WaitForSingleObject(coordinator.process().handle(),timing::ControlMs)==WAIT_OBJECT_0
             && GetExitCodeProcess(coordinator.process().handle(),&engineCode)
             && (engineCode==exitForOutcome(TxOutcome::RolledBack)
@@ -139,16 +146,38 @@ int runInstallRelay(ChildBootstrap& bootstrap,const CoordinatorOptions& options)
                 ?"restored_application=launched":"restored_application=restart_failed");
         }
         log.peerExit(coordinator.process());
-        log.line(finished==CoordinationResult::ManualRestartRequired
-            ?"result=manual_restart_required":"result=failed stage="+stage);
-        return finished==CoordinationResult::ManualRestartRequired?RestartPending:RelayFailed;
+        log.line("result=failed stage="+stage);
+        if(feedback)while(feedback->failure(false,false,engineCode)==UpdateAction::Refresh){}
+        return RelayFailed;
     }
     // This bootstrap owns a second observer independently of Coordinator.
     // Both handles must close after confirmed completion and before restart.
     bootstrap.releaseDirectoryObserver();
     enter("restart");
-    const bool restarted=coordinator.restart(after(timing::RestartMs))==CoordinationResult::Restarted;
-    log.line(restarted?"result=complete":"result=installed_restart_failed");
-    return restarted?0:RestartPending;
+    if(feedback)feedback->stage(UpdateStage::Restarting);
+    auto restarted=coordinator.restart(after(timing::RestartMs));
+    bool reportedFailure=false;
+    for(;;) {
+        if(restarted==CoordinationResult::Restarted) {
+            log.line("result=complete");
+            if(feedback)feedback->complete();
+            return 0;
+        }
+        if(!reportedFailure) {
+            log.line("status=restart_pending win32="+std::to_string(coordinator.restartError()));
+            reportedFailure=true;
+        }
+        if(!feedback){log.line("result=installed_restart_failed");return RestartPending;}
+        const auto action=feedback->failure(true,coordinator.canRetryRestart(),coordinator.restartError());
+        if(action==UpdateAction::Close){log.line("result=installed_restart_failed");return RestartPending;}
+        if(action==UpdateAction::Refresh) {
+            restarted=coordinator.confirmRestart(after(30));
+            continue;
+        }
+        enter("restart_retry");
+        feedback->stage(UpdateStage::Restarting);
+        restarted=coordinator.retryRestart(after(timing::RestartMs));
+        reportedFailure=false;
+    }
 }
 }

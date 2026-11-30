@@ -114,4 +114,11 @@ add_test(NAME zzlogg_updater.application_readiness
 set_tests_properties(zzlogg_updater.application_readiness PROPERTIES TIMEOUT 35 RUN_SERIAL TRUE
   ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
 
+
+add_executable(zzlogg_updater_progress_test progresstest.cpp)
+target_link_libraries(zzlogg_updater_progress_test PRIVATE zzlogg_updater_progress)
+zzlogg_update_runtime(zzlogg_updater_progress_test TRUE)
+add_test(NAME zzlogg_updater.progress COMMAND zzlogg_updater_progress_test)
+set_tests_properties(zzlogg_updater.progress PROPERTIES TIMEOUT 30)
+
 zzlogg_relax_test_warnings_in_current_dir()

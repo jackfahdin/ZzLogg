@@ -1,0 +1,46 @@
+name: Windows Updater
+on:
+  workflow_dispatch:
+  push:
+    branches: ['codex/**']
+    paths:
+      - 'src/updater/**'
+      - 'tests/updater/**'
+      - 'scripts/dev/windows_updater_tests.py'
+      - '.github/workflows/windows-updater.yml'
+  pull_request:
+    paths:
+      - 'src/updater/**'
+      - 'src/update/**'
+      - 'tests/updater/**'
+      - 'scripts/dev/windows_updater_tests.py'
+      - '.github/workflows/windows-updater.yml'
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/prepare-msvc
+        with:
+          arch: x64
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Verify administrator test environment
+        shell: pwsh
+        run: |
+          $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+          $principal = [Security.Principal.WindowsPrincipal]::new($identity)
+          if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+            throw 'Administrator restart coverage requires an elevated runner.'
+          }
+      - name: Build and run native updater tests
+        run: python scripts/dev/windows_updater_tests.py
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: native-updater-diagnostics
+          path: out/native-updater/*.log

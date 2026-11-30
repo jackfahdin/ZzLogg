@@ -11,6 +11,36 @@ param(
     [ValidateRange(1,3600)][int]$TimeoutSeconds=900
 )
 $ErrorActionPreference='Stop'
+if (-not ('ZzLoggAcceptance.ProcessToken' -as [type])) {
+    Add-Type -TypeDefinition @'
+using System;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using System.Security.Principal;
+namespace ZzLoggAcceptance {
+    public static class ProcessToken {
+        [DllImport("advapi32.dll", SetLastError=true)]
+        static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
+        [DllImport("advapi32.dll", SetLastError=true)]
+        static extern bool GetTokenInformation(IntPtr token, int kind, out int value, int size, out int needed);
+        [DllImport("kernel32.dll")]
+        static extern bool CloseHandle(IntPtr handle);
+        public static string Describe(IntPtr process) {
+            IntPtr token;
+            if (!OpenProcessToken(process, 8, out token)) throw new Win32Exception();
+            try {
+                int elevated, needed;
+                if (!GetTokenInformation(token, 20, out elevated, 4, out needed)) throw new Win32Exception();
+                using (var identity = new WindowsIdentity(token)) {
+                    return identity.User.Value + ":elevated=" + elevated;
+                }
+            } finally { CloseHandle(token); }
+        }
+    }
+}
+'@
+}
+
 $report=@{ status='FAIL'; oldPid=$OriginalProcessId; expectedVersion=$ExpectedVersion }
 $sentinel=$null
 try {
@@ -18,6 +48,10 @@ try {
     $original=Get-Process -Id $OriginalProcessId -ErrorAction Stop
     if ($original.Path -ine $applicationPath) { throw 'Original PID does not belong to the supplied application.' }
     $null=$original.Handle
+    $originalToken=[ZzLoggAcceptance.ProcessToken]::Describe($original.Handle)
+    $originalSession=$original.SessionId
+    $report.originalToken=$originalToken
+    $report.originalSession=$originalSession
     $beforeVersion=(Get-Item -LiteralPath $applicationPath).VersionInfo.ProductVersion
     if ($beforeVersion -eq $ExpectedVersion) { throw 'The base application already has the target version; install the older test package first.' }
     $beforeHash=(Get-FileHash -LiteralPath $applicationPath -Algorithm SHA256).Hash
@@ -59,6 +93,12 @@ try {
     Start-Sleep -Seconds 2
     $candidate.Refresh()
     if($candidate.HasExited -or -not $candidate.Responding -or $candidate.MainWindowHandle -eq 0) { throw 'The restarted application exited or stopped responding.' }
+    $newToken=[ZzLoggAcceptance.ProcessToken]::Describe($candidate.Handle)
+    if($newToken -ne $originalToken -or $candidate.SessionId -ne $originalSession) {
+        throw 'The restarted application changed user, session or administrator privileges.'
+    }
+    $report.restartToken=$newToken
+    $report.privilegesPreserved=$true
     $afterVersion=(Get-Item -LiteralPath $applicationPath).VersionInfo.ProductVersion
     $afterHash=(Get-FileHash -LiteralPath $applicationPath -Algorithm SHA256).Hash
     if($afterVersion -ne $ExpectedVersion -or $afterHash -eq $beforeHash) { throw "Application bytes/version did not advance: $beforeVersion -> $afterVersion" }

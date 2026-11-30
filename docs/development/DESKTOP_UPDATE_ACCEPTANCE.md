@@ -87,3 +87,11 @@ python scripts/dev/windows_local_update.py serve --version 26.11.91 --app 'C:\Pr
 - 便携版日志/备份：此次更新的 staging 目录内 `portable-update.log` 和 `backup`。
 - 从未包含这次改造的旧版本启动更新时，仍由旧版本携带的协调/便携 helper 运行；目标安装包中的新引擎可以执行新探测，但完整的新重启确认和协调日志需要测试基线也含本次改造。因此必须做上述两个本地版本测试，并另测正式旧版本迁入路径。
 - Windows 原生 CTest 新增 `zzlogg_updater.startupcheck`（失败退出、无确认、超时、过早 IPC）、`zzlogg_updater.application_probe`（实际 Qt GUI exe 经原生探测器启动）及 `zzlogg_updater.application_readiness`（实际主实例启动就绪）。Linux 的 offscreen 结果和 MinGW 交叉编译不能替代这些 Windows 检查。
+
+## 管理员运行环境与退出后的反馈（2026-11-30）
+
+注册安装链路由原用户启动的协调程序重启 GUI，保持原会话和原提权状态；安装引擎的提升权限不会传给原来普通权限的应用。关闭旧主窗口后，独立 Win32 窗口展示关闭、安装和启动阶段。启动就绪后自动关闭；安装失败与已安装但启动失败分别展示，均可查看日志。存活但迟迟不就绪的候选继续被观察，稍后就绪即完成，退出后才允许重试；重试仍检查目录身份、标记与清单。
+
+用普通终端和管理员终端分别执行前述两个本地版本的 `serve --verify`。验收器额外比较原/新进程的用户 SID、会话 ID、提权状态。日志中的 `status=restart_pending` 是等待确认/用户处理的中间状态，最终 `result=complete` 才算成功，关闭失败窗口则记录 `result=installed_restart_failed`。
+
+快速原生检查：在 x64 MSVC 开发终端运行 `python scripts/dev/windows_updater_tests.py`，涵盖实际子进程、管理员重启、迟到就绪、防重复启动、重试及原生窗口。它不替代安装包/UAC/用户配置的完整实机升级验收。11.03 首次迁入修复版仍由旧协调器运行，可能需要最后一次手动启动。

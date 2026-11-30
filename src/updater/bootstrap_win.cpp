@@ -89,7 +89,8 @@ bool ChildBootstrap::open(int argc,wchar_t** argv){
         || !encodeMessage({MessageKind::Hello,data.transaction,data.token}))return false;
     ProcessIdentity parent,self;
     if(!parent.adopt(reinterpret_cast<HANDLE>(data.parentHandle),data.parent) || !parent.alive()
-        || !self.open(GetCurrentProcessId()) || !self.samePrincipal(parent))return false;
+        || !self.open(GetCurrentProcessId()) || !self.samePrincipal(parent)
+        || self.elevated()!=parent.elevated())return false;
     wchar_t executable[32768]{};auto length=GetModuleFileNameW(nullptr,executable,32768);
     auto lease=std::make_unique<Impl>();
     if(!length || length>=32768 || lease->self.open(executable)!=update::PackageVerificationError::None)return false;

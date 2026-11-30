@@ -1,9 +1,25 @@
 #include "bootstrap_win_p.h"
 #include "relay_p.h"
 #include <string>
+#include <filesystem>
+#include <fstream>
 using namespace zzlogg::updater;
 using namespace zzlogg::updater::detail;
 namespace {
+class ObservedFeedback final : public UpdateFeedback {
+public:
+    explicit ObservedFeedback(const std::wstring& data):path_(std::filesystem::path(data)/L"logs"/L"feedback.txt"){}
+    void stage(UpdateStage stage) override {write(stage==UpdateStage::Closing?"closing":stage==UpdateStage::Installing?"installing":"restarting");}
+    UpdateAction failure(bool installed,bool retry,std::uint32_t) override {
+        write(installed?"restart_failed":"install_failed");
+        if(retry)write("retry_allowed");
+        return UpdateAction::Close;
+    }
+    void complete() override {write("complete");}
+private:
+    void write(const char* line){std::ofstream(path_,std::ios::app)<<line<<"\n";}
+    std::filesystem::path path_;
+};
 // Injected installer launcher: models ShellExecuteEx runas by launching the
 // fixture installer as an ordinary child and adopting its real identity.
 LauncherOutcome launchFixtureInstaller(const std::wstring& installer,const std::wstring& restrictedSwitch) {
@@ -34,5 +50,6 @@ int wmain(int argc,wchar_t** argv){
     options.launcher=[](const std::wstring& installer,const std::wstring& restrictedSwitch){
         return launchFixtureInstaller(installer,restrictedSwitch);
     };
-    return runInstallRelay(bootstrap,options);
+    ObservedFeedback feedback(bootstrap.data().dataDirectory);
+    return runInstallRelay(bootstrap,options,&feedback);
 }

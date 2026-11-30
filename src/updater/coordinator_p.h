@@ -3,7 +3,7 @@
 #include <functional>
 #include <memory>
 namespace zzlogg::updater::detail {
-enum class CoordinationResult { Failed, WaitingForAppExit, PeerRunning, ProceedSent, Complete, ManualRestartRequired, Cancelled,
+enum class CoordinationResult { Failed, WaitingForAppExit, PeerRunning, ProceedSent, Complete, Cancelled,
     Restarted, RestartFailed };
 // Installer launch outcome: Cancelled is the UAC refusal mapping
 // (ERROR_CANCELLED), Failed every other launch failure.
@@ -35,7 +35,7 @@ struct HandoffRequest {
 // switch. ERROR_CANCELLED maps to LaunchError::Cancelled. Never invoked on
 // this machine's tests; the mapping is covered through the injected seam.
 LauncherOutcome shellExecuteElevated(const std::wstring& installer,const std::wstring& restrictedSwitch);
-// Internal ordinary-user composition. A path here is a coordinator/fixture,
+// Internal original-user composition. A path here is a coordinator/fixture,
 // never a VerifiedPackage or authority to execute an installer.
 class Coordinator {
 public:
@@ -76,14 +76,18 @@ public:
     // the gate opened (idempotent); fail-closed without an application handle.
     CoordinationResult proceedIfExited(Deadline);
     CoordinationResult finish(Deadline);
-    // After finish()==Complete (never ManualRestartRequired): rechecks that
+    // After finish()==Complete: rechecks that
     // <installRoot> is still the pinned registered directory with a
     // consistent marker/manifest, restarts ZzLogg.exe as the current
-    // (original) user carrying only --data-dir, and boundedly requires the
+    // (original) user with the original elevation, carrying only --data-dir, and requires the
     // process to stay alive with its directory-scoped single-instance
     // endpoint present. Confirmation failure reports RestartFailed and keeps
     // the transaction backup for authorized recovery.
     CoordinationResult restart(Deadline);
+    CoordinationResult confirmRestart(Deadline);
+    bool canRetryRestart() const;
+    CoordinationResult retryRestart(Deadline);
+    DWORD restartError() const;
     void releaseDirectoryObserver();
     void cancel(Deadline);
     const ProcessIdentity& process() const;

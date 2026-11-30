@@ -4,6 +4,9 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
+from types import SimpleNamespace
+import ctypes
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / 'scripts/dev/windows_local_update.py'
@@ -74,3 +77,29 @@ class WindowsLocalUpdateTests(unittest.TestCase):
             (root / 'build.json').write_text(json.dumps(record))
             with self.assertRaises(ValueError):
                 self.tool.verified_package(root, '26.10.06')
+
+    def test_elevated_terminal_can_launch_upgrade_verifier(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            work = root / 'work'
+            packages = work / 'packages/26.11.91'
+            packages.mkdir(parents=True)
+            package = packages / 'setup.exe'
+            package.write_bytes(b'installer fixture')
+            self.tool.write_build_record(packages, package, '26.11.91')
+            app = root / 'ZzLogg.exe'
+            app.write_bytes(b'old app fixture')
+            feed = root / 'scripts/dev/local_update_feed.py'
+            feed.parent.mkdir(parents=True)
+            record = root / 'args.json'
+            feed.write_text('import sys,json\nfrom pathlib import Path\n'
+                            + f'Path({str(record)!r}).write_text(json.dumps(sys.argv[1:]))\n')
+            args = SimpleNamespace(version='26.11.91', app=app, verify=True, port='8000')
+            with patch.object(self.tool, 'ROOT', root), patch.object(self.tool, 'WORK', work), \
+                 patch.object(ctypes, 'windll', SimpleNamespace(shell32=SimpleNamespace(
+                     IsUserAnAdmin=lambda: 1)), create=True):
+                self.tool.serve(args)
+            argv = json.loads(record.read_text())
+            self.assertIn('--acceptance-report', argv)
+            self.assertEqual(argv[argv.index('--launch') + 1], str(app))
+            self.assertEqual(argv[argv.index('--acceptance-data-dir') + 1], str(work / 'user-data'))
