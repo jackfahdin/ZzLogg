@@ -859,12 +859,6 @@ void AbstractLogView::doRegisterShortcuts()
 
     registerShortcut( ShortcutAction::LogViewExitView, [ this ]() { Q_EMIT exitView(); } );
 
-    registerShortcut( ShortcutAction::LogViewSendSelectionToScratchpad,
-                      [ this ]() { Q_EMIT sendSelectionToScratchpad(); } );
-
-    registerShortcut( ShortcutAction::LogViewReplaceScratchpadWithSelection,
-                      [ this ]() { Q_EMIT replaceScratchpadWithSelection(); } );
-
     registerShortcut( ShortcutAction::LogViewAddToSearch, [ this ]() { addToSearch(); } );
     registerShortcut( ShortcutAction::LogViewExcludeFromSearch,
                       [ this ]() { excludeFromSearch(); } );
@@ -2120,14 +2114,6 @@ void AbstractLogView::createMenu()
     connect( saveDefaultSplitterSizesAction_, &QAction::triggered, this,
              [ this ]( auto ) { Q_EMIT saveDefaultSplitterSizes(); } );
 
-    sendToScratchpadAction_ = new QAction( tr( "Send to scratchpad" ), this );
-    connect( sendToScratchpadAction_, &QAction::triggered, this,
-             [ this ]( auto ) { Q_EMIT sendSelectionToScratchpad(); } );
-
-    replaceInScratchpadAction_ = new QAction( tr( "Replace scratchpad" ), this );
-    connect( replaceInScratchpadAction_, &QAction::triggered, this,
-             [ this ]( auto ) { Q_EMIT replaceScratchpadWithSelection(); } );
-
     popupMenu_ = new QMenu( this );
     highlightersMenu_ = new HighlightersMenu( tr( "Highlighters" ) );
     popupMenu_->addMenu( highlightersMenu_ );
@@ -2138,8 +2124,6 @@ void AbstractLogView::createMenu()
     popupMenu_->addSeparator();
     popupMenu_->addAction( copyAction_ );
     popupMenu_->addAction( copyWithLineNumbersAction_ );
-    popupMenu_->addAction( sendToScratchpadAction_ );
-    popupMenu_->addAction( replaceInScratchpadAction_ );
     popupMenu_->addSeparator();
     popupMenu_->addAction( findNextAction_ );
     popupMenu_->addAction( findPreviousAction_ );

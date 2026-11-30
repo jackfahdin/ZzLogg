@@ -283,13 +283,6 @@ const ShortcutAction::ShortcutList& ShortcutAction::defaultShortcutList()
             },
         },
         {
-            MainWindowScratchpad,
-            {
-                QT_TRANSLATE_NOOP( "ShortcutAction", "Open scratchpad" ),
-                QStringList{},
-            },
-        },
-        {
             MainWindowSelectOpenFile,
             {
                 QT_TRANSLATE_NOOP( "ShortcutAction", "Switch to file" ),
@@ -611,20 +604,6 @@ const ShortcutAction::ShortcutList& ShortcutAction::defaultShortcutList()
             {
                 QT_TRANSLATE_NOOP( "ShortcutAction", "Clear all color labels" ),
                 QStringList{ "Ctrl+Shift+0" },
-            },
-        },
-        {
-            LogViewSendSelectionToScratchpad,
-            {
-                QT_TRANSLATE_NOOP( "ShortcutAction", "Send selection to scratchpad" ),
-                QStringList{ "Ctrl+Z" },
-            },
-        },
-        {
-            LogViewReplaceScratchpadWithSelection,
-            {
-                QT_TRANSLATE_NOOP( "ShortcutAction", "Replace scratchpad with selection" ),
-                QStringList{ "Ctrl+Shift+Z" },
             },
         },
         {

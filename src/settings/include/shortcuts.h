@@ -69,7 +69,6 @@ struct ShortcutAction {
     static constexpr auto MainWindowTextWrap = "mainwindow.text_wrap";
     static constexpr auto MainWindowReload = "mainwindow.reload";
     static constexpr auto MainWindowStop = "mainwindow.stop";
-    static constexpr auto MainWindowScratchpad = "mainwindow.scratchpad";
     static constexpr auto MainWindowSelectOpenFile = "mainwindow.select_open_file";
     static constexpr auto MainWindowOpenContainingFolder = "mainwindow.open_containing_folder";
     static constexpr auto MainWindowOpenInEditor = "mainwindow.open_in_editor";
@@ -114,10 +113,6 @@ struct ShortcutAction {
 
     static constexpr auto LogViewClearColorLabels = "logview.clear_color_labels";
     static constexpr auto LogViewAddNextColorLabel = "logview.add_next_color_label";
-
-    static constexpr auto LogViewSendSelectionToScratchpad = "logview.send_selection_to_scratchpad";
-    static constexpr auto LogViewReplaceScratchpadWithSelection
-        = "logview.replace_scratchpad_with_selection";
 
     static constexpr auto LogViewAddToSearch = "logview.add_to_search";
     static constexpr auto LogViewExcludeFromSearch = "logview.exclude_from_search";

@@ -27,7 +27,6 @@ void MainWindow::createToolBars()
     toolBar->addAction( addToFavoritesAction );
     toolBar->addWidget( infoLine );
     toolBar->addAction( stopAction );
-    toolBar->addAction( showScratchPadAction );
 
     // VSCode-style status bar: file metadata on the left of the cluster,
     // editor state on the right, language selector rightmost.

@@ -1171,12 +1171,6 @@ void CrawlerWidget::setup()
     connect( logMainView_, &AbstractLogView::addColorLabel, this,
              &CrawlerWidget::addColorLabelToSelection );
 
-    connect( logMainView_, &AbstractLogView::sendSelectionToScratchpad, this,
-             [ this ]() { Q_EMIT sendToScratchpad( logMainView_->getSelectedText() ); } );
-
-    connect( logMainView_, &AbstractLogView::replaceScratchpadWithSelection, this,
-             [ this ]() { Q_EMIT replaceDataInScratchpad( logMainView_->getSelectedText() ); } );
-
     connectAllFilteredViewSlots( filteredView_ );
 
     const auto defaultEncodingMib = config.defaultEncodingMib();
@@ -1291,12 +1285,6 @@ void CrawlerWidget::connectAllFilteredViewSlots( FilteredView* view )
 
     connect( view, &AbstractLogView::addColorLabel, this,
              &CrawlerWidget::addColorLabelToSelection );
-
-    connect( view, &AbstractLogView::sendSelectionToScratchpad, this,
-             [ view, this ]() { Q_EMIT sendToScratchpad( view->getSelectedText() ); } );
-
-    connect( view, &AbstractLogView::replaceScratchpadWithSelection, this,
-             [ view, this ]() { Q_EMIT replaceDataInScratchpad( view->getSelectedText() ); } );
 
     connect( view, &FilteredView::exitView, logMainView_,
              QOverload<>::of( &LogMainView::setFocus ) );

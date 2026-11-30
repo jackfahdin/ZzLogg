@@ -15,7 +15,7 @@
 - [7. 日志、搜索和绘制](#7-日志搜索和绘制)
 - [8. 深浅色主题](#8-深浅色主题)
 - [9. 设置和多语言](#9-设置和多语言)
-- [10. 高亮、过滤与草稿窗口](#10-高亮过滤与草稿窗口)
+- [10. 高亮与过滤窗口](#10-高亮过滤与草稿窗口)
 - [11. 测试与常见修改入口](#11-测试与常见修改入口)
 - [12. 历史设计参考](#12-历史设计参考)
 
@@ -67,7 +67,6 @@
 - 文件工作区：[documentworkspace.cpp](../../src/ui/src/documentworkspace.cpp)，继承 [TabbedCrawlerWidget](../../src/ui/src/tabbedcrawlerwidget.cpp)，沿用原标签样式、拖动和菜单。
 - 中央日志页面：[crawlerwidget.cpp](../../src/ui/src/crawlerwidget.cpp)。
 - 快速查找：[quickfindwidget.cpp](../../src/ui/src/quickfindwidget.cpp)、[quickfindmux.cpp](../../src/ui/src/quickfindmux.cpp)。
-- 暂存器：[tabbedscratchpad.cpp](../../src/ui/src/tabbedscratchpad.cpp)。
 
 主视图和过滤视图的排列由日志页面负责，日志内容由专用视图组件绘制。
 
@@ -156,18 +155,14 @@
 
 用户手册位于 [简体中文](../user/DOCUMENTATION.md)、[英语](../user/i18n/en/DOCUMENTATION.md) 和 [繁体中文](../user/i18n/zh_TW/DOCUMENTATION.md)。构建时由 maddy 转为 HTML，通过 [documentation.qrc.in](../../src/app/documentation.qrc.in) 嵌入程序，运行目录无需额外携带文档文件。
 
-## 10. 高亮、过滤与草稿窗口
+## 10. 高亮与过滤窗口
 
 - [highlightersdialog.cpp](../../src/ui/src/highlightersdialog.cpp)：高亮集合及快速高亮设置；编辑副本，Apply/OK 时保存。
 - [highlightersetedit.cpp](../../src/ui/src/highlightersetedit.cpp)：单个高亮集合的名称和规则列表。
 - [highlighteredit.cpp](../../src/ui/src/highlighteredit.cpp)：单条规则、正则选项和自定义颜色。
 - [predefinedfiltersdialog.cpp](../../src/ui/src/predefinedfiltersdialog.cpp)：预定义过滤表格和保存事务。
-- [scratchpad.cpp](../../src/ui/src/scratchpad.cpp)：正文编辑器、转换动作及时间/进制结果展示。
-- [tabbedscratchpad.cpp](../../src/ui/src/tabbedscratchpad.cpp)：草稿标签、快捷键、稳定编号与关闭释放。
 
-这些窗口通过 `changeEvent(LanguageChange)` 原地更新静态文案，不重新加载用户草稿。带图标的高亮/过滤窗口在样式或调色板变化后调用 `loadIcons()`；排队回调使用 `dispatchToObject(..., this)`，窗口销毁后不再执行。自定义高亮颜色不随全局主题重置。
-
-草稿动作由工具栏拥有；关闭按钮和快捷键统一调用 `closeTab()`，从标签中移除后 `deleteLater()`，加号说明页始终保留。修改语言文案不要调用 `setPlainText()`，否则会破坏正文和撤销栈。
+这些窗口通过 `changeEvent(LanguageChange)` 原地更新静态文案，保留正在编辑的规则。带图标的高亮/过滤窗口在样式或调色板变化后调用 `loadIcons()`；排队回调使用 `dispatchToObject(..., this)`，窗口销毁后不再执行。自定义高亮颜色不随全局主题重置。
 
 ## 11. 测试与常见修改入口
 
@@ -180,7 +175,7 @@
 
 添加菜单项先改主窗口动作，再放入菜单/工具栏；修改主题入口先看 UiRuntime；改日志字体、选择或绘制先看 AbstractLogView；改窗口标题和系统按钮先看 WindowChrome。
 
-应用集成测试还覆盖设置的应用/取消操作、语言切换保留草稿、主题图标刷新和草稿页面释放。
+应用集成测试还覆盖设置的应用/取消操作、语言切换保留编辑内容及主题图标刷新。
 
 ## 12. 历史设计参考
 

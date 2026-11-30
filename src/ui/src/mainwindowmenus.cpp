@@ -104,9 +104,6 @@ void MainWindow::createMenus(QMenuBar& container)
 
     toolsMenu->addAction( predefinedFiltersDialogAction );
 
-    toolsMenu->addSeparator();
-    toolsMenu->addAction( showScratchPadAction );
-
     encodingMenu = EncodingMenu::generate( encodingGroup, &container );
     container.addMenu( encodingMenu );
     container.addSeparator();

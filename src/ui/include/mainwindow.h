@@ -63,7 +63,6 @@ class WindowChrome;
 #include "session.h"
 #include "signalmux.h"
 #include "documentworkspace.h"
-#include "tabbedscratchpad.h"
 
 class QAction;
 class QActionGroup;
@@ -144,9 +143,6 @@ class MainWindow : public QMainWindow {
     void about();
     void aboutQt();
     void documentation();
-    void showScratchPad();
-    void sendToScratchpad( QString );
-    void replaceDataInScratchpad( QString );
     void encodingChanged( QAction* action );
     void addToFavorites();
     void removeFromFavorites();
@@ -295,7 +291,6 @@ class MainWindow : public QMainWindow {
     QAction* stopAction;
     QAction* editHighlightersAction;
     QAction* optionsAction;
-    QAction* showScratchPadAction;
     QAction* showDocumentationAction;
     QAction* aboutAction;
     QAction* checkUpdatesAction;
@@ -336,8 +331,6 @@ class MainWindow : public QMainWindow {
 
     // The main widget
     DocumentWorkspace workspace_;
-
-    TabbedScratchPad scratchPad_;
 
     QTemporaryDir tempDir_;
 

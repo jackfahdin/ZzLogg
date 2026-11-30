@@ -152,16 +152,6 @@
         <translation>儲存分隔線位置</translation>
     </message>
     <message>
-        <location filename="../../ui/src/abstractlogview.cpp" line="2094"/>
-        <source>Send to scratchpad</source>
-        <translation>傳送到便條</translation>
-    </message>
-    <message>
-        <location filename="../../ui/src/abstractlogview.cpp" line="2098"/>
-        <source>Replace scratchpad</source>
-        <translation>取代便條</translation>
-    </message>
-    <message>
         <location filename="../../ui/src/abstractlogview.cpp" line="2103"/>
         <source>Highlighters</source>
         <translation>醒目提示</translation>
@@ -695,12 +685,6 @@ nand  兩者不同時符合；nor  兩者都不符合
         <location filename="../../ui/src/mainwindow.cpp" line="903"/>
         <source>Open window</source>
         <translation>開啟視窗</translation>
-    </message>
-    <message>
-        <location filename="../../ui/src/mainwindow.cpp" line="197"/>
-        <location filename="../../ui/src/mainwindow.cpp" line="422"/>
-        <source>%1 - scratchpad</source>
-        <translation>%1 - 便條</translation>
     </message>
     <message>
         <location filename="../../ui/src/mainwindow.cpp" line="308"/>
@@ -1873,11 +1857,6 @@ nand  兩者不同時符合；nor  兩者都不符合
         <translation>停止檔案載入</translation>
     </message>
     <message>
-        <location filename="../../settings/src/shortcuts.cpp" line="288"/>
-        <source>Open scratchpad</source>
-        <translation>開啟便條</translation>
-    </message>
-    <message>
         <location filename="../../settings/src/shortcuts.cpp" line="295"/>
         <source>Switch to file</source>
         <translation>切換到檔案</translation>
@@ -2103,16 +2082,6 @@ nand  兩者不同時符合；nor  兩者都不符合
         <translation>清除所有顏色標籤</translation>
     </message>
     <message>
-        <location filename="../../settings/src/shortcuts.cpp" line="619"/>
-        <source>Send selection to scratchpad</source>
-        <translation>將選取內容送到便條</translation>
-    </message>
-    <message>
-        <location filename="../../settings/src/shortcuts.cpp" line="626"/>
-        <source>Replace scratchpad with selection</source>
-        <translation>用選取內容替換便條</translation>
-    </message>
-    <message>
         <location filename="../../settings/src/shortcuts.cpp" line="633"/>
         <source>Add selection to search pattern</source>
         <translation>將選取內容加到搜尋模式</translation>
@@ -2325,19 +2294,6 @@ nand  兩者不同時符合；nor  兩者都不符合
     <message>
         <source>Tab name</source>
         <translation>標籤頁名稱</translation>
-    </message>
-</context>
-<context>
-    <name>klogg::DateTimeBox</name>
-    <message>
-        <location filename="../../ui/src/scratchpad.cpp" line="364"/>
-        <source>Time</source>
-        <translation>時間</translation>
-    </message>
-    <message>
-        <location filename="../../ui/src/scratchpad.cpp" line="367"/>
-        <source>TimeZone</source>
-        <translation>時區</translation>
     </message>
 </context>
 <context>
@@ -2588,16 +2544,6 @@ nand  兩者不同時符合；nor  兩者都不符合
         <translation>在 GitHub 上回報問題</translation>
     </message>
     <message>
-        <location filename="../../ui/src/mainwindowtext.cpp" line="83"/>
-        <source>Scratchpad</source>
-        <translation>便條</translation>
-    </message>
-    <message>
-        <location filename="../../ui/src/mainwindowtext.cpp" line="84"/>
-        <source>Show the scratchpad</source>
-        <translation>顯示便條</translation>
-    </message>
-    <message>
         <location filename="../../ui/src/mainwindowtext.cpp" line="85"/>
         <source>Add to favorites</source>
         <translation>加入書籤</translation>
@@ -2695,84 +2641,6 @@ nand  兩者不同時符合；nor  兩者都不符合
         <location filename="../../ui/src/mainwindowtext.cpp" line="26"/>
         <source>%1 log viewer</source>
         <translation>%1 日誌檢視器</translation>
-    </message>
-</context>
-<context>
-    <name>ScratchPad</name>
-    <message>
-        <source>From base64</source>
-        <translation>從 Base64 解碼</translation>
-    </message>
-    <message>
-        <source>To base64</source>
-        <translation>編碼為 Base64</translation>
-    </message>
-    <message>
-        <source>From hex</source>
-        <translation>從十六進位解碼</translation>
-    </message>
-    <message>
-        <source>To hex</source>
-        <translation>編碼為十六進位</translation>
-    </message>
-    <message>
-        <source>Decode url</source>
-        <translation>URL 解碼</translation>
-    </message>
-    <message>
-        <source>Format json</source>
-        <translation>格式化 JSON</translation>
-    </message>
-    <message>
-        <source>Format xml</source>
-        <translation>格式化 XML</translation>
-    </message>
-    <message>
-        <source>CRC32 hex</source>
-        <translation>CRC32（十六進位）</translation>
-    </message>
-    <message>
-        <source>CRC32 dec</source>
-        <translation>CRC32（十進位）</translation>
-    </message>
-    <message>
-        <source>File time</source>
-        <translation>檔案時間</translation>
-    </message>
-    <message>
-        <source>Dec-&gt;Hex</source>
-        <translation>十進位→十六進位</translation>
-    </message>
-    <message>
-        <source>Hex-&gt;Dec</source>
-        <translation>十六進位→十進位</translation>
-    </message>
-    <message>
-        <source>Time</source>
-        <translation>時間</translation>
-    </message>
-    <message>
-        <source>TimeZone</source>
-        <translation>時區</translation>
-    </message>
-    <message>
-        <source>Copied to clipboard</source>
-        <translation>已複製到剪貼簿</translation>
-    </message>
-    <message>
-        <source>Empty transformation</source>
-        <translation>轉換結果為空</translation>
-    </message>
-</context>
-<context>
-    <name>TabbedScratchPad</name>
-    <message>
-        <source>Scratchpad %1</source>
-        <translation>草稿 %1</translation>
-    </message>
-    <message>
-        <source>You can add tabs by pressing &lt;b&gt;"+"&lt;/b&gt; or Ctrl+N</source>
-        <translation>可點擊 &lt;b&gt;"+"&lt;/b&gt; 或按 Ctrl+N 新增分頁</translation>
     </message>
 </context>
 <context>

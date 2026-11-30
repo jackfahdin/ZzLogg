@@ -152,16 +152,6 @@
         <translation>Save splitter position</translation>
     </message>
     <message>
-        <location filename="../../ui/src/abstractlogview.cpp" line="2094"/>
-        <source>Send to scratchpad</source>
-        <translation>Send to scratchpad</translation>
-    </message>
-    <message>
-        <location filename="../../ui/src/abstractlogview.cpp" line="2098"/>
-        <source>Replace scratchpad</source>
-        <translation>Replace scratchpad</translation>
-    </message>
-    <message>
         <location filename="../../ui/src/abstractlogview.cpp" line="2103"/>
         <source>Highlighters</source>
         <translation>Highlighters</translation>
@@ -685,12 +675,6 @@ Lines containing error but not debug.</translation>
         <location filename="../../ui/src/mainwindow.cpp" line="903"/>
         <source>Open window</source>
         <translation>Open window</translation>
-    </message>
-    <message>
-        <location filename="../../ui/src/mainwindow.cpp" line="197"/>
-        <location filename="../../ui/src/mainwindow.cpp" line="422"/>
-        <source>%1 - scratchpad</source>
-        <translation>%1 - scratchpad</translation>
     </message>
     <message>
         <location filename="../../ui/src/mainwindow.cpp" line="308"/>
@@ -1873,11 +1857,6 @@ Lines containing error but not debug.</translation>
         <translation>Stop file loading</translation>
     </message>
     <message>
-        <location filename="../../settings/src/shortcuts.cpp" line="288"/>
-        <source>Open scratchpad</source>
-        <translation>Open scratchpad</translation>
-    </message>
-    <message>
         <location filename="../../settings/src/shortcuts.cpp" line="295"/>
         <source>Switch to file</source>
         <translation>Switch to file</translation>
@@ -2103,16 +2082,6 @@ Lines containing error but not debug.</translation>
         <translation>Clear all color labels</translation>
     </message>
     <message>
-        <location filename="../../settings/src/shortcuts.cpp" line="619"/>
-        <source>Send selection to scratchpad</source>
-        <translation>Send selection to scratchpad</translation>
-    </message>
-    <message>
-        <location filename="../../settings/src/shortcuts.cpp" line="626"/>
-        <source>Replace scratchpad with selection</source>
-        <translation>Replace scratchpad with selection</translation>
-    </message>
-    <message>
         <location filename="../../settings/src/shortcuts.cpp" line="633"/>
         <source>Add selection to search pattern</source>
         <translation>Add selection to search pattern</translation>
@@ -2325,19 +2294,6 @@ Lines containing error but not debug.</translation>
     <message>
         <source>Tab name</source>
         <translation>Tab name</translation>
-    </message>
-</context>
-<context>
-    <name>klogg::DateTimeBox</name>
-    <message>
-        <location filename="../../ui/src/scratchpad.cpp" line="364"/>
-        <source>Time</source>
-        <translation>Time</translation>
-    </message>
-    <message>
-        <location filename="../../ui/src/scratchpad.cpp" line="367"/>
-        <source>TimeZone</source>
-        <translation>TimeZone</translation>
     </message>
 </context>
 <context>
@@ -2586,16 +2542,6 @@ Lines containing error but not debug.</translation>
         <location filename="../../ui/src/mainwindowtext.cpp" line="80"/>
         <source>Report an issue on GitHub</source>
         <translation>Report an issue on GitHub</translation>
-    </message>
-    <message>
-        <location filename="../../ui/src/mainwindowtext.cpp" line="83"/>
-        <source>Scratchpad</source>
-        <translation>Scratchpad</translation>
-    </message>
-    <message>
-        <location filename="../../ui/src/mainwindowtext.cpp" line="84"/>
-        <source>Show the scratchpad</source>
-        <translation>Show the scratchpad</translation>
     </message>
     <message>
         <location filename="../../ui/src/mainwindowtext.cpp" line="85"/>
@@ -3255,73 +3201,6 @@ Update log and recovery backup:</translation>
     </message>
 </context>
 <context>
-    <name>ScratchPad</name>
-    <message>
-        <source>From base64</source>
-        <translation>From base64</translation>
-    </message>
-    <message>
-        <source>To base64</source>
-        <translation>To base64</translation>
-    </message>
-    <message>
-        <source>From hex</source>
-        <translation>From hex</translation>
-    </message>
-    <message>
-        <source>To hex</source>
-        <translation>To hex</translation>
-    </message>
-    <message>
-        <source>Decode url</source>
-        <translation>Decode url</translation>
-    </message>
-    <message>
-        <source>Format json</source>
-        <translation>Format json</translation>
-    </message>
-    <message>
-        <source>Format xml</source>
-        <translation>Format xml</translation>
-    </message>
-    <message>
-        <source>Copied to clipboard</source>
-        <translation>Copied to clipboard</translation>
-    </message>
-    <message>
-        <source>Empty transformation</source>
-        <translation>Empty transformation</translation>
-    </message>
-    <message>
-        <source>Time</source>
-        <translation>Time</translation>
-    </message>
-    <message>
-        <source>TimeZone</source>
-        <translation>TimeZone</translation>
-    </message>
-    <message>
-        <source>CRC32 hex</source>
-        <translation>CRC32 hex</translation>
-    </message>
-    <message>
-        <source>CRC32 dec</source>
-        <translation>CRC32 dec</translation>
-    </message>
-    <message>
-        <source>File time</source>
-        <translation>File time</translation>
-    </message>
-    <message>
-        <source>Dec-&gt;Hex</source>
-        <translation>Dec-&gt;Hex</translation>
-    </message>
-    <message>
-        <source>Hex-&gt;Dec</source>
-        <translation>Hex-&gt;Dec</translation>
-    </message>
-</context>
-<context>
     <name>Storage</name>
     <message>
         <source>storage directory is missing: %1</source>
@@ -3862,17 +3741,6 @@ Update log and recovery backup:</translation>
     <message>
         <source>failed to write storage manifest: %1</source>
         <translation>failed to write storage manifest: %1</translation>
-    </message>
-</context>
-<context>
-    <name>TabbedScratchPad</name>
-    <message>
-        <source>You can add tabs by pressing &lt;b&gt;"+"&lt;/b&gt; or Ctrl+N</source>
-        <translation>You can add tabs by pressing &lt;b&gt;"+"&lt;/b&gt; or Ctrl+N</translation>
-    </message>
-    <message>
-        <source>Scratchpad %1</source>
-        <translation>Scratchpad %1</translation>
     </message>
 </context>
 <context>

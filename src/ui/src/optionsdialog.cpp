@@ -597,6 +597,13 @@ void OptionsDialog::buildShortcutsTable( bool useDefaultsOnly )
     auto shortcutList = ShortcutAction::defaultShortcutList();
     if ( !useDefaultsOnly ) {
         for ( const auto& [ action, keys ] : config.shortcuts() ) {
+            // Retired built-in actions can remain in older configurations.
+            // Preserve other unknown actions for configuration compatibility.
+            if ( action == "mainwindow.scratchpad"
+                 || action == "logview.send_selection_to_scratchpad"
+                 || action == "logview.replace_scratchpad_with_selection" ) {
+                continue;
+            }
             shortcutList[ action ].keySequence = keys;
         }
     }

@@ -15,7 +15,6 @@ This guide covers the current Qt 6 application. It can be read offline in the bu
   - [Highlighters](#highlighters)
   - [Color labels](#color-labels)
   - [Changing log files](#changing-log-files)
-  - [Scratchpad](#scratchpad)
 - [Settings](#settings)
   - [General](#general)
   - [View](#view)
@@ -172,14 +171,6 @@ To distinguish appends from overwrites, ZzLogg normally recalculates the hash of
 
 Following requires file-change monitoring. If both native monitoring and polling are disabled, following is disabled too.
 
-<a name="scratchpad"></a>
-
-### Scratchpad
-
-Use the Scratchpad to inspect Base64 text or format XML/JSON from logs. Send selected text to the current scratchpad tab through the context menu or `Ctrl+Z`. To replace the tab's contents, use the corresponding context-menu action or `Ctrl+Shift+Z`.
-
-Inside the Scratchpad, `Ctrl+N` opens a new tab. These shortcuts depend on which window has focus.
-
 <a name="settings"></a>
 
 ## Settings
@@ -319,8 +310,6 @@ Log navigation follows conventions from `vi` and `less`. These are default bindi
 | `Ctrl+Shift+1`–`Ctrl+Shift+9` | Apply a color label to selected text. |
 | `Ctrl+D` | Apply the next color label. |
 | `Ctrl+Shift+0` | Clear all color labels. |
-| `Ctrl+Z` / `Ctrl+Shift+Z` | Send selection to the Scratchpad / replace its contents. |
-| `Ctrl+N` in Scratchpad | Open a new scratchpad tab. |
 
 The older manual's `[number]g`, `G`, and `Alt+G` are no longer current default bindings. Use `Ctrl+L` to jump to a line and `Ctrl+Home` to reach the start of the file; review or customize your bindings in Shortcut settings.
 

@@ -214,8 +214,6 @@ require_entry_literal(
 require_entry_literal(
   "docs/development/BUILD.md" "formal Qt dependency list omits Network" "Network、")
 require_entry_literal(
-  "docs/development/BUILD.md" "formal Qt dependency list omits Xml" "Xml、")
-require_entry_literal(
   "docs/development/BUILD.md" "formal Qt dependency list omits LinguistTools" "LinguistTools 及")
 require_entry_literal(
   "docs/development/BUILD.md" "formal Qt dependency list omits matching private development files" "匹配的私有开发文件")

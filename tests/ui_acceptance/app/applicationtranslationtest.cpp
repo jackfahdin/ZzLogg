@@ -26,10 +26,6 @@
 #include "storagecontext.h"
 #include "storagelocationpage.h"
 #include "tabbedcrawlerwidget.h"
-#include "tabbedscratchpad.h"
-#include "scratchpad.h"
-#include <QPlainTextEdit>
-#include <QToolBar>
 #include <QToolTip>
 #include <QHelpEvent>
 #include "uithemecontext.h"
@@ -454,46 +450,35 @@ class ApplicationTranslationTest final : public QObject {
         QCOMPARE(delivered.count(), 1);
     }
 
-    void scratchpadLanguagePreservesTextAndUndo()
+    void retiredShortcutOverridesDoNotReappearInPreferences()
     {
-        QCOMPARE(MainWindow::installLanguage("en"), 0);
-        TabbedScratchPad scratch;
-        auto* tabs = scratch.findChild<QTabWidget*>();
-        QVERIFY(tabs);
-        auto* pad = qobject_cast<ScratchPad*>(tabs->currentWidget());
-        QVERIFY(pad);
-        auto* edit = pad->findChild<QPlainTextEdit*>();
-        QVERIFY(edit);
-        edit->setPlainText("draft");
-        edit->moveCursor(QTextCursor::End);
-        edit->insertPlainText(" suffix");
-        const auto title = tabs->tabText(tabs->currentIndex());
-        const auto actionText = pad->findChild<QToolBar*>()->actions().front()->text();
-        QCOMPARE(MainWindow::installLanguage("zh_CN"), 0);
-        QTRY_VERIFY(tabs->tabText(tabs->currentIndex()) != title);
-        QTRY_VERIFY(pad->findChild<QToolBar*>()->actions().front()->text() != actionText);
-        QCOMPARE(edit->toPlainText(), QString("draft suffix"));
-        QVERIFY(edit->document()->isUndoAvailable());
-        edit->undo();
-        QCOMPARE(edit->toPlainText(), QString("draft"));
-        QCOMPARE(MainWindow::installLanguage("en"), 0);
+        auto& config = Configuration::get();
+        const auto original = config.shortcuts();
+        const auto restore = qScopeGuard([&] { config.setShortcuts(original); });
+        auto overrides = original;
+        const QStringList retired{ "mainwindow.scratchpad", "logview.send_selection_to_scratchpad",
+                                   "logview.replace_scratchpad_with_selection" };
+        for (const auto& action : retired)
+            overrides[action.toStdString()] = {"Ctrl+Alt+O"};
+        overrides[ShortcutAction::MainWindowOpenFile] = {"Ctrl+Alt+O"};
+        config.setShortcuts(overrides);
+        OptionsDialog dialog;
+        auto* table = dialog.findChild<QTableWidget*>("shortcutsTable");
+        QVERIFY(table);
+        bool foundOpenFile = false;
+        for (int row = 0; row < table->rowCount(); ++row) {
+            const auto action = table->item(row, 0)->data(Qt::UserRole).toString();
+            QVERIFY2(!retired.contains(action), qPrintable(action));
+            if (action == QLatin1String(ShortcutAction::MainWindowOpenFile)) {
+                auto* key = qobject_cast<KeySequencePresenter*>(table->cellWidget(row, 1));
+                QVERIFY(key);
+                QCOMPARE(key->keySequence(), QString("Ctrl+Alt+O"));
+                foundOpenFile = true;
+            }
+        }
+        QVERIFY(foundOpenFile);
     }
 
-    void closingScratchpadReleasesPageAndKeepsAddTab()
-    {
-        TabbedScratchPad scratch;
-        auto* tabs = scratch.findChild<QTabWidget*>();
-        QVERIFY(tabs);
-        QPointer<QWidget> page = tabs->currentWidget();
-        Q_EMIT tabs->tabCloseRequested(tabs->currentIndex());
-        QTRY_VERIFY(page.isNull());
-        QCOMPARE(tabs->count(), 1);
-        QTest::keyClick(&scratch, Qt::Key_W, Qt::ControlModifier);
-        QCOMPARE(tabs->count(), 1);
-        QTest::keyClick(&scratch, Qt::Key_N, Qt::ControlModifier);
-        QCOMPARE(tabs->count(), 2);
-        QVERIFY(qobject_cast<ScratchPad*>(tabs->currentWidget()));
-    }
     void destroyingAuxiliaryDialogsCancelsQueuedWork()
     {
         auto* filters = new PredefinedFiltersDialog;
@@ -1517,15 +1502,12 @@ void ApplicationTranslationTest::retranslatesExistingMainWindowChromeWithoutChan
     auto* const encodingMenu = window.findChild<QMenu*>( QStringLiteral( "encodingMenu" ) );
     auto* const trayOpenAction = window.findChild<QAction*>( QStringLiteral( "trayOpenAction" ) );
     auto* const trayQuitAction = window.findChild<QAction*>( QStringLiteral( "trayQuitAction" ) );
-    auto* const showScratchPadAction
-        = window.findChild<QAction*>( QStringLiteral( "showScratchPadAction" ) );
     auto* const dateField = window.findChild<QLabel*>( QStringLiteral( "dateField" ) );
 
     QVERIFY( recentFilesMenu );
     QVERIFY( encodingMenu );
     QVERIFY( trayOpenAction );
     QVERIFY( trayQuitAction );
-    QVERIFY( showScratchPadAction );
     QVERIFY( dateField );
 
     auto* const encodingAutoAction
@@ -1544,16 +1526,6 @@ void ApplicationTranslationTest::retranslatesExistingMainWindowChromeWithoutChan
     QCOMPARE( trayOpenAction->text(), QStringLiteral( "Open window" ) );
     QCOMPARE( trayQuitAction->text(), QStringLiteral( "Quit" ) );
     QVERIFY( dateField->text().startsWith( QStringLiteral( "modified on " ) ) );
-
-    showScratchPadAction->trigger();
-    TabbedScratchPad* scratchPad = nullptr;
-    for ( QWidget* topLevelWidget : QApplication::topLevelWidgets() ) {
-        if ( auto* candidate = qobject_cast<TabbedScratchPad*>( topLevelWidget ) ) {
-            scratchPad = candidate;
-            break;
-        }
-    }
-    QVERIFY( scratchPad );
 
     const int currentTab = documentTabs->currentIndex();
     const QWidget* const currentDocument = documentTabs->currentWidget();
@@ -1605,7 +1577,6 @@ void ApplicationTranslationTest::retranslatesExistingMainWindowChromeWithoutChan
     QVERIFY( encodingSystemAction->text().startsWith( QStringLiteral( "跟随系统（" ) ) );
     QCOMPARE( trayOpenAction->text(), QStringLiteral( "打开窗口" ) );
     QCOMPARE( trayQuitAction->text(), QStringLiteral( "退出" ) );
-    QCOMPARE( scratchPad->windowTitle(), QStringLiteral( "ZzLogg - 暂存器" ) );
     QVERIFY( window.windowTitle().contains( QStringLiteral( "ZzLogg" ) ) );
     QVERIFY( dateField->text().startsWith( QStringLiteral( "修改于 " ) ) );
     QCOMPARE( documentTabs->currentIndex(), currentTab );
@@ -1633,7 +1604,6 @@ void ApplicationTranslationTest::retranslatesExistingMainWindowChromeWithoutChan
     QCOMPARE( child<QAction>( window, "trayOpenAction" ), trayOpenAction );
     QCOMPARE( child<QAction>( window, "trayQuitAction" ), trayQuitAction );
     QVERIFY( encodingMenu->title().startsWith( QStringLiteral( "編碼" ) ) );
-    QCOMPARE( scratchPad->windowTitle(), QStringLiteral( "ZzLogg - 便條" ) );
     QCOMPARE( documentTabs->currentIndex(), currentTab );
     QCOMPARE( documentTabs->currentWidget(), currentDocument );
     QCOMPARE( searchEdit->currentText(), currentSearchText );
@@ -1892,10 +1862,9 @@ void ApplicationTranslationTest::rendersAuxiliaryLayoutsAcrossThemesAndLanguages
     OptionsDialog options;
     HighlightersDialog highlighters;
     PredefinedFiltersDialog filters;
-    TabbedScratchPad scratch;
     const QList<QPair<QString, QWidget*>> windows {
         {"options", &options}, {"highlighters", &highlighters},
-        {"filters", &filters}, {"scratch", &scratch}
+        {"filters", &filters}
     };
     for (auto mode : {ZzFluentUI::ZzThemeMode::Light, ZzFluentUI::ZzThemeMode::Dark}) {
         theme.setMode(mode);

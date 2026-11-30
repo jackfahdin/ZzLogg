@@ -18,7 +18,6 @@ Here is what _klogg_ looks like:
 <div id="gallery" style="display:none;">
 <img src="/screenshots/mainwindow.png" alt="Klogg main window" />
 <img src="/screenshots/dark.png" alt="Klogg dark theme" />
-<img src="/screenshots/scratchpad.png" alt="Klogg scratchpad" />
 <img src="/screenshots/highlighters.png" alt="Klogg highlighters configuration" />
 </div>
 
@@ -43,8 +42,7 @@ _klogg_ improves and brings more
  - Understands a lot of text encodings and detects many of them automatically
  - Allows to perform search in a portion of huge log file
  - Supports multiple sets of text highlight rules with more sophisticated match options
- - Provides many small features to make life easier (tab renaming, favorite files list, archive extraction,
- scratchpad etc.)
+ - Provides many small features to make life easier (tab renaming, favorite files list, archive extraction, etc.)
  
 
 {{< /columns >}}

@@ -237,8 +237,6 @@ class AbstractLogView : public QAbstractScrollArea, public SearchableWidgetInter
     void clearSearchLimits();
 
     void saveDefaultSplitterSizes();
-    void sendSelectionToScratchpad();
-    void replaceScratchpadWithSelection();
     void changeFontSize( bool increase );
 
     void addColorLabel( size_t label );
@@ -397,8 +395,6 @@ class AbstractLogView : public QAbstractScrollArea, public SearchableWidgetInter
     QAction* copyAction_;
     QAction* copyWithLineNumbersAction_;
     QAction* markAction_;
-    QAction* sendToScratchpadAction_;
-    QAction* replaceInScratchpadAction_;
     QAction* saveToFileAction_;
     QAction* saveSelectedToFileAction_;
     QAction* findNextAction_;

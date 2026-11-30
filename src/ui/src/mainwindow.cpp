@@ -189,12 +189,6 @@ MainWindow::MainWindow(WindowSession session, const UiThemeContext* context)
     signalMux_.connect( SIGNAL( saveCurrentSearchAsPredefinedFilter( QString ) ), this,
                         SLOT( newPredefinedFilterHandler( QString ) ) );
 
-    signalMux_.connect( SIGNAL( sendToScratchpad( QString ) ), this,
-                        SLOT( sendToScratchpad( QString ) ) );
-
-    signalMux_.connect( SIGNAL( replaceDataInScratchpad( QString ) ), this,
-                        SLOT( replaceDataInScratchpad( QString ) ) );
-
     // Register for progress status bar
     signalMux_.connect( SIGNAL( loadingProgressed( int ) ), this,
                         SLOT( updateLoadingProgress( int ) ) );
@@ -205,9 +199,6 @@ MainWindow::MainWindow(WindowSession session, const UiThemeContext* context)
                         SLOT( handleFilteredViewChanged() ) );
     signalMux_.connect( SIGNAL( languageDisplayChanged() ), this,
                         SLOT( retranslateStatusUi() ) );
-
-    scratchPad_.setWindowIcon( mainIcon_ );
-    scratchPad_.setWindowTitle( tr( "%1 - scratchpad" ).arg( productName() ) );
 
     connect( &workspace_, &TabbedCrawlerWidget::tabCloseRequested, this,
              [ this ]( int index ) { this->closeTab( index, ActionInitiator::User ); } );
@@ -398,10 +389,6 @@ void MainWindow::reTranslateUI()
     reportIssueAction->setText( transAction( action::reportIssueText ) );
     reportIssueAction->setStatusTip( transAction( action::reportIssueStatusTip ) );
 
-
-    showScratchPadAction->setText( transAction( action::showScratchPadText ) );
-    showScratchPadAction->setStatusTip( transAction( action::showScratchPadStatusTip ) );
-
     auto curFavoritesIconText = addToFavoritesAction->data().toBool()
                                     ? transAction( action::addToFavoritesText )
                                     : transAction( action::removeFromFavoritesText );
@@ -423,7 +410,6 @@ void MainWindow::reTranslateUI()
                                                     klogg::mainwindow::trayicon::trayiconTip )
                                .arg( productName() ) );
 
-    scratchPad_.setWindowTitle( tr( "%1 - scratchpad" ).arg( productName() ) );
     auto* const crawler = currentCrawlerWidget();
     updateTitleBar( crawler ? session_.getFilename( crawler ) : QString{} );
 }
@@ -643,13 +629,6 @@ void MainWindow::createActions()
     connect( reportIssueAction, &QAction::triggered, this,
              []( auto ) { IssueReporter::reportIssue( IssueTemplate::Bug ); } );
 
-
-    showScratchPadAction = new QAction( tr( action::showScratchPadText ), this );
-    showScratchPadAction->setObjectName( QStringLiteral( "showScratchPadAction" ) );
-    showScratchPadAction->setStatusTip( tr( action::showScratchPadStatusTip ) );
-    connect( showScratchPadAction, &QAction::triggered, this,
-             [ this ]( auto ) { this->showScratchPad(); } );
-
     encodingGroup = new QActionGroup( this );
     connect( encodingGroup, &QActionGroup::triggered, this, &MainWindow::encodingChanged );
 
@@ -738,7 +717,6 @@ void MainWindow::updateShortcuts()
     setShortcuts( textWrapAction, ShortcutAction::MainWindowTextWrap );
     setShortcuts( reloadAction, ShortcutAction::MainWindowReload );
     setShortcuts( stopAction, ShortcutAction::MainWindowStop );
-    setShortcuts( showScratchPadAction, ShortcutAction::MainWindowScratchpad );
     setShortcuts( selectOpenFileAction, ShortcutAction::MainWindowSelectOpenFile );
     setShortcuts( goToLineAction, ShortcutAction::LogViewJumpToLine );
     setShortcuts( optionsAction, ShortcutAction::MainWindowPreference );
@@ -750,14 +728,12 @@ void MainWindow::loadIcons()
     stopAction->setIcon( iconLoader_.load( "icons8-delete" ) );
     reloadAction->setIcon( iconLoader_.load( "icons8-restore-page" ) );
     followAction->setIcon( iconLoader_.load( "icons8-fast-forward" ) );
-    showScratchPadAction->setIcon( iconLoader_.load( "icons8-create" ) );
     const auto favoriteIconName = addToFavoritesAction->data().toBool()
                                       ? QStringLiteral( "icons8-star" )
                                       : QStringLiteral( "icons8-star-filled" );
     addToFavoritesAction->setIcon( iconLoader_.load( favoriteIconName ) );
     addToFavoritesMenuAction->setIcon( iconLoader_.load( favoriteIconName ) );
 }
-
 
 void MainWindow::createTrayIcon()
 {
@@ -1124,28 +1100,6 @@ void MainWindow::documentation()
     browser->showNormal();
     browser->raise();
     browser->activateWindow();
-}
-
-void MainWindow::showScratchPad()
-{
-    auto state = scratchPad_.windowState();
-    state.setFlag( Qt::WindowMinimized, false );
-    scratchPad_.setWindowState( state );
-
-    scratchPad_.show();
-    scratchPad_.activateWindow();
-}
-
-void MainWindow::sendToScratchpad( QString newData )
-{
-    scratchPad_.addData( newData );
-    showScratchPad();
-}
-
-void MainWindow::replaceDataInScratchpad( QString newData )
-{
-    scratchPad_.replaceData( newData );
-    showScratchPad();
 }
 
 void MainWindow::encodingChanged( QAction* action )

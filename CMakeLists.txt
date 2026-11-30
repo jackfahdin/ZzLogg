@@ -196,7 +196,6 @@ find_package(
              Widgets
              Concurrent
              Network
-             Xml
   REQUIRED
 )
 

@@ -47,8 +47,6 @@ add_library(
   ${CMAKE_CURRENT_SOURCE_DIR}/include/tabbedcrawlerwidget.h
   ${CMAKE_CURRENT_SOURCE_DIR}/include/viewinterface.h
   ${CMAKE_CURRENT_SOURCE_DIR}/include/viewtools.h
-  ${CMAKE_CURRENT_SOURCE_DIR}/include/scratchpad.h
-  ${CMAKE_CURRENT_SOURCE_DIR}/include/tabbedscratchpad.h
   ${CMAKE_CURRENT_SOURCE_DIR}/include/encodings.h
   ${CMAKE_CURRENT_SOURCE_DIR}/include/favoritefiles.h
   ${CMAKE_CURRENT_SOURCE_DIR}/include/tabnamemapping.h
@@ -98,8 +96,6 @@ add_library(
   ${CMAKE_CURRENT_SOURCE_DIR}/src/signalmux.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/src/tabbedcrawlerwidget.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/src/viewtools.cpp
-  ${CMAKE_CURRENT_SOURCE_DIR}/src/scratchpad.cpp
-  ${CMAKE_CURRENT_SOURCE_DIR}/src/tabbedscratchpad.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/src/favoritefiles.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/src/tabnamemapping.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/src/iconloader.cpp
@@ -148,7 +144,6 @@ target_link_libraries(
          klogg_karchive
          klogg_storage
          Qt6::Widgets
-         Qt6::Xml
 )
 
 if(WIN32)
