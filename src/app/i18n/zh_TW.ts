@@ -914,6 +914,11 @@ nand  兩者不同時符合；nor  兩者都不符合
 <context>
     <name>OptionsDialog</name>
     <message>
+        <location filename="../../ui/include/optionsdialog.ui" line="347"/>
+        <source>Accent color</source>
+        <translation>強調色</translation>
+    </message>
+    <message>
         <location filename="../../ui/include/optionsdialog.ui" line="20"/>
         <source>Preferences</source>
         <translation>偏好設定</translation>
@@ -4359,6 +4364,92 @@ Update log and recovery backup:</source>
     <message>
         <source>Lines containing error but not debug.</source>
         <translation>比對包含 error 且不包含 debug 的行。</translation>
+    </message>
+</context>
+<context>
+    <name>ZzFluentUI::ZzColorPicker</name>
+    <message>
+        <source>红色</source>
+        <translation>紅色</translation>
+    </message>
+    <message>
+        <source>绿色</source>
+        <translation>綠色</translation>
+    </message>
+    <message>
+        <source>蓝色</source>
+        <translation>藍色</translation>
+    </message>
+    <message>
+        <source>透明度</source>
+        <translation>透明度</translation>
+    </message>
+    <message>
+        <source>十六进制颜色</source>
+        <translation>十六進位顏色</translation>
+    </message>
+    <message>
+        <source>颜色色板</source>
+        <translation>顏色色板</translation>
+    </message>
+    <message>
+        <source>当前颜色预览</source>
+        <translation>目前顏色預覽</translation>
+    </message>
+    <message>
+        <source>色相</source>
+        <translation>色相</translation>
+    </message>
+    <message>
+        <source>饱和度</source>
+        <translation>飽和度</translation>
+    </message>
+    <message>
+        <source>明度</source>
+        <translation>明度</translation>
+    </message>
+    <message>
+        <source>色相和饱和度色谱</source>
+        <translation>色相與飽和度色譜</translation>
+    </message>
+    <message>
+        <source>方向键调整色相和饱和度，Shift 加快调整</source>
+        <translation>使用方向鍵調整色相與飽和度，按住 Shift 加快調整</translation>
+    </message>
+    <message>
+        <source>颜色明暗色阶</source>
+        <translation>顏色明暗色階</translation>
+    </message>
+    <message>
+        <source>颜色表示</source>
+        <translation>顏色表示</translation>
+    </message>
+    <message>
+        <source>色谱</source>
+        <translation>色譜</translation>
+    </message>
+    <message>
+        <source>色板</source>
+        <translation>色板</translation>
+    </message>
+    <message>
+        <source>滑条</source>
+        <translation>滑桿</translation>
+    </message>
+    <message>
+        <source>颜色编辑方式</source>
+        <translation>顏色編輯方式</translation>
+    </message>
+</context>
+<context>
+    <name>ZzFluentUI::ZzColorPickerButton</name>
+    <message>
+        <source>选择颜色</source>
+        <translation>選擇顏色</translation>
+    </message>
+    <message>
+        <source>颜色选择器</source>
+        <translation>顏色選擇器</translation>
     </message>
 </context>
 </TS>

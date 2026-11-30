@@ -914,6 +914,11 @@ Lines containing error but not debug.</translation>
 <context>
     <name>OptionsDialog</name>
     <message>
+        <location filename="../../ui/include/optionsdialog.ui" line="347"/>
+        <source>Accent color</source>
+        <translation>Accent color</translation>
+    </message>
+    <message>
         <location filename="../../ui/include/optionsdialog.ui" line="20"/>
         <source>Preferences</source>
         <translation>Preferences</translation>
@@ -4359,6 +4364,92 @@ Update log and recovery backup:</translation>
     <message>
         <source>Lines containing error but not debug.</source>
         <translation>Lines containing error but not debug.</translation>
+    </message>
+</context>
+<context>
+    <name>ZzFluentUI::ZzColorPicker</name>
+    <message>
+        <source>红色</source>
+        <translation>Red</translation>
+    </message>
+    <message>
+        <source>绿色</source>
+        <translation>Green</translation>
+    </message>
+    <message>
+        <source>蓝色</source>
+        <translation>Blue</translation>
+    </message>
+    <message>
+        <source>透明度</source>
+        <translation>Alpha</translation>
+    </message>
+    <message>
+        <source>十六进制颜色</source>
+        <translation>Hex color</translation>
+    </message>
+    <message>
+        <source>颜色色板</source>
+        <translation>Color palette</translation>
+    </message>
+    <message>
+        <source>当前颜色预览</source>
+        <translation>Current color preview</translation>
+    </message>
+    <message>
+        <source>色相</source>
+        <translation>Hue</translation>
+    </message>
+    <message>
+        <source>饱和度</source>
+        <translation>Saturation</translation>
+    </message>
+    <message>
+        <source>明度</source>
+        <translation>Value</translation>
+    </message>
+    <message>
+        <source>色相和饱和度色谱</source>
+        <translation>Hue and saturation spectrum</translation>
+    </message>
+    <message>
+        <source>方向键调整色相和饱和度，Shift 加快调整</source>
+        <translation>Use arrow keys to adjust hue and saturation; hold Shift for larger steps</translation>
+    </message>
+    <message>
+        <source>颜色明暗色阶</source>
+        <translation>Color shade strip</translation>
+    </message>
+    <message>
+        <source>颜色表示</source>
+        <translation>Color representation</translation>
+    </message>
+    <message>
+        <source>色谱</source>
+        <translation>Spectrum</translation>
+    </message>
+    <message>
+        <source>色板</source>
+        <translation>Palette</translation>
+    </message>
+    <message>
+        <source>滑条</source>
+        <translation>Sliders</translation>
+    </message>
+    <message>
+        <source>颜色编辑方式</source>
+        <translation>Color editing mode</translation>
+    </message>
+</context>
+<context>
+    <name>ZzFluentUI::ZzColorPickerButton</name>
+    <message>
+        <source>选择颜色</source>
+        <translation>Choose color</translation>
+    </message>
+    <message>
+        <source>颜色选择器</source>
+        <translation>Color picker</translation>
     </message>
 </context>
 </TS>

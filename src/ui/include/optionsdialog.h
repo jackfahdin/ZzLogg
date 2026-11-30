@@ -54,6 +54,7 @@
 class StorageLocationPage;
 class UpdateSettingsPage;
 class QEvent;
+namespace ZzFluentUI { class ZzColorPickerButton; }
 
 class KeySequencePresenter : public QWidget {
     Q_OBJECT
@@ -126,6 +127,7 @@ class OptionsDialog : public QDialog, public Ui::OptionsDialog {
 
     QColor mainSearchColor_;
     QColor qfSearchColor_;
+    ZzFluentUI::ZzColorPickerButton* accentColorButton_ = nullptr;
     StorageLocationPage* storageLocationPage_ = nullptr;
     UpdateSettingsPage* updateSettingsPage_ = nullptr;
     OptionsDialogStoragePaths storagePaths_;

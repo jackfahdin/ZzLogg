@@ -27,12 +27,14 @@
 #include "storagelocationpage.h"
 #include "tabbedcrawlerwidget.h"
 #include <QToolTip>
+#include <QTabBar>
 #include <QHelpEvent>
 #include "uithemecontext.h"
 #include "windowchrome.h"
 #include <ZzFluentUI/ZzFluentTitleBar.h>
 #include <ZzFluentUI/ZzThemeController.h>
 #include <ZzFluentUI/ZzFluentStyle.h>
+#include <ZzFluentUI/ZzColorPickerButton.h>
 #include <QScopeGuard>
 #include <QStyle>
 
@@ -794,6 +796,10 @@ void ApplicationTranslationTest::retranslatesExistingOptionsDialog()
     QCOMPARE( MainWindow::installLanguage( QStringLiteral( "en" ) ), 0 );
     OptionsDialog dialog;
     auto* theme = child<QComboBox>( dialog, "themeModeComboBox" );
+    auto* accent = child<ZzFluentUI::ZzColorPickerButton>( dialog, "accentColorButton" );
+    auto* colorTabs = child<QTabBar>( *accent, "zzColorPickerTabs" );
+    QCOMPARE( colorTabs->tabToolTip( 0 ), QStringLiteral( "Spectrum" ) );
+    accent->setSelectedColor( QColor( "#9c42bf" ) );
     auto* regexType = child<QComboBox>( dialog, "mainSearchBox" );
     auto* quickFindRegexType = child<QComboBox>( dialog, "quickFindSearchBox" );
     auto* regexpEngine = child<QComboBox>( dialog, "regexpEngineComboBox" );
@@ -817,6 +823,10 @@ void ApplicationTranslationTest::retranslatesExistingOptionsDialog()
     QCOMPARE( theme->itemText( theme->findData( int( UiThemeMode::Light ) ) ),
               QStringLiteral( "浅色" ) );
     QCOMPARE( theme->currentData(), selectedThemeData );
+    QCOMPARE( child<QLabel>( dialog, "accentColorLabel" )->text(), QStringLiteral( "强调色" ) );
+    QCOMPARE( accent->accessibleName(), QStringLiteral( "选择颜色" ) );
+    QCOMPARE( colorTabs->tabToolTip( 0 ), QStringLiteral( "色谱" ) );
+    QCOMPARE( accent->selectedColor(), QColor( "#9c42bf" ) );
     QCOMPARE( regexType->itemText( regexType->findData( int( SearchRegexpType::ExtendedRegexp ) ) ),
               QStringLiteral( "扩展正则表达式" ) );
     QCOMPARE( regexType->currentData(), selectedRegexData );
@@ -850,6 +860,10 @@ void ApplicationTranslationTest::retranslatesExistingOptionsDialog()
 
     QCOMPARE( theme->itemText( theme->findData( int( UiThemeMode::Light ) ) ),
               QStringLiteral( "淺色" ) );
+    QCOMPARE( child<QLabel>( dialog, "accentColorLabel" )->text(), QStringLiteral( "強調色" ) );
+    QCOMPARE( accent->accessibleName(), QStringLiteral( "選擇顏色" ) );
+    QCOMPARE( colorTabs->tabToolTip( 0 ), QStringLiteral( "色譜" ) );
+    QCOMPARE( accent->selectedColor(), QColor( "#9c42bf" ) );
     QCOMPARE( regexType->itemText( regexType->findData( int( SearchRegexpType::ExtendedRegexp ) ) ),
               QStringLiteral( "擴充正規表達式" ) );
     QCOMPARE( quickFindRegexType->itemText(
@@ -1846,15 +1860,18 @@ void ApplicationTranslationTest::rendersLayoutsAcrossThemesAndLanguages()
 
 void ApplicationTranslationTest::rendersAuxiliaryLayoutsAcrossThemesAndLanguages()
 {
+    const auto previousFluent = qApp->property( "zzlogg.fluentUi" );
     auto* previousStyle = QApplication::style();
     const auto previousPalette = QApplication::palette();
     previousStyle->setParent(nullptr);
     auto restore = qScopeGuard([&] {
+        qApp->setProperty( "zzlogg.fluentUi", previousFluent );
         QApplication::setStyle(previousStyle);
         QApplication::setPalette(previousPalette);
         MainWindow::installLanguage("en");
     });
     auto& theme = testTheme();
+    qApp->setProperty( "zzlogg.fluentUi", true );
     QApplication::setStyle(new ZzFluentUI::ZzFluentStyle(&theme));
     const QString captureDir = QDir(QStringLiteral(ZZLOGG_UI_CAPTURE_DIR))
         .filePath(QGuiApplication::platformName());
@@ -1881,6 +1898,14 @@ void ApplicationTranslationTest::rendersAuxiliaryLayoutsAcrossThemesAndLanguages
                 const auto name = QString("aux-%1-%2-%3.png").arg(entry.first,
                     mode == ZzFluentUI::ZzThemeMode::Dark ? "dark" : "light", language);
                 QVERIFY(window->grab().save(QDir(captureDir).filePath(name)));
+                if ( window == &options ) {
+                    auto* tabs = options.findChild<QTabWidget*>( "tabWidget" );
+                    const int previousTab = tabs->currentIndex();
+                    tabs->setCurrentWidget( options.findChild<QWidget*>( "viewTab" ) );
+                    QCoreApplication::processEvents();
+                    QVERIFY( options.grab().save( QDir( captureDir ).filePath( "view-" + name ) ) );
+                    tabs->setCurrentIndex( previousTab );
+                }
                 window->hide();
             }
         }

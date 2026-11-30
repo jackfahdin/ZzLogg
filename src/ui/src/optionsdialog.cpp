@@ -48,6 +48,8 @@
 #include <QToolButton>
 #include <QUuid>
 #include <QtGui>
+#include <ZzFluentUI/ZzColorPicker.h>
+#include <ZzFluentUI/ZzColorPickerButton.h>
 
 #include "encodings.h"
 #include "fontutils.h"
@@ -138,6 +140,11 @@ OptionsDialog::OptionsDialog( QWidget* parent )
     themeBox->setVisible( fluentUi );
     themeModeComboBox->addItem( tr( "Light" ), static_cast<int>( UiThemeMode::Light ) );
     themeModeComboBox->addItem( tr( "Dark" ), static_cast<int>( UiThemeMode::Dark ) );
+    accentColorButton_ = new ZzFluentUI::ZzColorPickerButton( themeBox );
+    accentColorButton_->setObjectName( QStringLiteral( "accentColorButton" ) );
+    accentColorButton_->colorPicker()->setAlphaEnabled( false );
+    accentColorLayout->addWidget( accentColorButton_ );
+    accentColorLabel->setBuddy( accentColorButton_ );
 
     setupTabs();
     setupFontList();
@@ -359,6 +366,8 @@ bool OptionsDialog::updateConfigFromDialog()
     if ( fluentUi ) {
         config.setUiThemeMode(
             static_cast<UiThemeMode>( themeModeComboBox->currentData().toInt() ) );
+        accentColorButton_->colorPicker()->commitPendingEdits();
+        config.setUiAccentColor( accentColorButton_->selectedColor() );
     }
     else {
         restartAppMessage = config.style() != styleComboBox->currentText();

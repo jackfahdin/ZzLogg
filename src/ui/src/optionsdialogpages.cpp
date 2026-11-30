@@ -52,6 +52,7 @@
 #include <QResource>
 #include <QXmlStreamReader>
 #include <QTextCodec>
+#include <ZzFluentUI/ZzColorPickerButton.h>
 
 void OptionsDialog::retranslateDynamicUi()
 {
@@ -245,6 +246,7 @@ void OptionsDialog::updateDialogFromConfig()
     const auto themeIndex
         = themeModeComboBox->findData( static_cast<int>( config.uiThemeMode() ) );
     themeModeComboBox->setCurrentIndex( themeIndex < 0 ? 0 : themeIndex );
+    accentColorButton_->setSelectedColor( config.uiAccentColor() );
 
     hideAnsiColorsCheckBox->setChecked( config.hideAnsiColorSequences() );
 

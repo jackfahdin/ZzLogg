@@ -5,6 +5,8 @@
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QtTest>
+#include <ZzFluentUI/ZzColorPickerButton.h>
+#include <ZzFluentUI/ZzColorPicker.h>
 
 #include "configuration.h"
 #include "optionsdialog.h"
@@ -16,6 +18,45 @@ class OptionsThemeTest final : public QObject {
     Q_OBJECT
 
   private Q_SLOTS:
+    void accentChangesOnlyWhenPreferencesAreApplied()
+    {
+        auto& config = Configuration::get();
+        const auto original = config;
+        const auto restore = qScopeGuard( [&] { config = original; config.save(); } );
+        qApp->setProperty( "zzlogg.fluentUi", true );
+        QTemporaryDir dir;
+        QVERIFY( dir.isValid() );
+        QSettings input( dir.filePath( "input.ini" ), QSettings::IniFormat );
+        config.saveToStorage( input );
+        input.setValue( "view.accentColor", "#217a46" );
+        config.retrieveFromStorage( input );
+        config.save();
+
+        {
+            OptionsDialog cancelled;
+            auto* picker = cancelled.findChild<ZzFluentUI::ZzColorPickerButton*>( "accentColorButton" );
+            QVERIFY( picker );
+            QCOMPARE( picker->selectedColor(), QColor( "#217a46" ) );
+            QVERIFY( !picker->colorPicker()->isAlphaEnabled() );
+            picker->setSelectedColor( QColor( "#9c42bf" ) );
+            cancelled.reject();
+        }
+        OptionsDialog dialog;
+        auto* picker = dialog.findChild<ZzFluentUI::ZzColorPickerButton*>( "accentColorButton" );
+        QVERIFY( picker );
+        QCOMPARE( picker->selectedColor(), QColor( "#217a46" ) );
+        picker->setSelectedColor( QColor( "#9c42bf" ) );
+        auto* language = dialog.findChild<QComboBox*>( "languageComboBox" );
+        QVERIFY( language );
+        config.setLanguage( language->currentData().toString() );
+        QVERIFY( QMetaObject::invokeMethod( &dialog, "updateConfigFromDialog" ) );
+        Configuration::getSynced();
+        OptionsDialog reopened;
+        auto* restoredPicker = reopened.findChild<ZzFluentUI::ZzColorPickerButton*>( "accentColorButton" );
+        QVERIFY( restoredPicker );
+        QCOMPARE( restoredPicker->selectedColor(), QColor( "#9c42bf" ) );
+    }
+
     void showsOnlyTheModeOwnedByTheEntryPoint()
     {
         auto& config = Configuration::get();
@@ -70,6 +111,7 @@ class OptionsThemeTest final : public QObject {
     {
         auto& config = Configuration::get();
         config.setUiThemeMode( UiThemeMode::Dark );
+        config.setUiAccentColor( QColor( "#217a46" ) );
         qApp->setProperty( "zzlogg.fluentUi", false );
         OptionsDialog initialDialog;
         auto* initialCombo
@@ -80,6 +122,9 @@ class OptionsThemeTest final : public QObject {
         config.setStyle( style );
 
         OptionsDialog dialog;
+        auto* hiddenAccent = dialog.findChild<ZzFluentUI::ZzColorPickerButton*>( "accentColorButton" );
+        QVERIFY( hiddenAccent );
+        hiddenAccent->setSelectedColor( QColor( "#9c42bf" ) );
         auto* combo = dialog.findChild<QComboBox*>( QStringLiteral( "styleComboBox" ) );
         QVERIFY( combo );
         combo->setCurrentIndex( 0 );
@@ -91,6 +136,7 @@ class OptionsThemeTest final : public QObject {
         QVERIFY( QMetaObject::invokeMethod( &dialog, "updateConfigFromDialog" ) );
         QCOMPARE( config.style(), style );
         QCOMPARE( config.uiThemeMode(), UiThemeMode::Dark );
+        QCOMPARE( config.uiAccentColor(), QColor( "#217a46" ) );
     }
 };
 

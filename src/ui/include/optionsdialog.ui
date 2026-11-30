@@ -339,6 +339,17 @@
             <item>
              <widget class="QComboBox" name="themeModeComboBox"/>
             </item>
+            <item>
+             <layout class="QHBoxLayout" name="accentColorLayout">
+              <item>
+               <widget class="QLabel" name="accentColorLabel">
+                <property name="text">
+                 <string>Accent color</string>
+                </property>
+               </widget>
+              </item>
+             </layout>
+            </item>
            </layout>
           </widget>
          </item>

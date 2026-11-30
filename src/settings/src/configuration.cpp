@@ -330,6 +330,7 @@ void Configuration::retrieveFromStorage( QSettings& settings )
     if ( !themeModeValid ) {
         settings.setValue( "view.themeMode", QStringLiteral( "system" ) );
     }
+    setUiAccentColor( QColor( settings.value( "view.accentColor" ).toString() ) );
 
     auto styles = StyleManager::availableStyles();
     if ( !styles.contains( style_ ) ) {
@@ -461,6 +462,7 @@ void Configuration::saveToStorage( QSettings& settings ) const
     settings.setValue( "view.minimizeToTray", minimizeToTray_ );
     settings.setValue( "view.style", style_ );
     settings.setValue( "view.themeMode", uiThemeModeStorageValue( uiThemeMode_ ) );
+    settings.setValue( "view.accentColor", uiAccentColor_.name( QColor::HexRgb ) );
     settings.setValue( "view.language", language_ );
     settings.setValue( "view.textWrap", useTextWrap_ );
 

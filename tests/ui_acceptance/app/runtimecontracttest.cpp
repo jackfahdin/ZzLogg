@@ -29,6 +29,7 @@
 #include <QUrl>
 #include <QtTest>
 #include <ZzFluentUI/ZzFluentStyle.h>
+#include <ZzFluentUI/ZzColorToken.h>
 #include <ZzFluentUI/ZzThemeMode.h>
 #include <ZzFluentUI/ZzThemeSnapshot.h>
 #include <ZzWindowKit/ZzWindowKitBootstrap.h>
@@ -36,6 +37,43 @@
 class RuntimeContractTest final : public QObject {
     Q_OBJECT
 private Q_SLOTS:
+    void restoresAndAppliesAccentAcrossWindowsAndThemeChanges()
+    {
+        auto& app = *qobject_cast<KloggApp*>( qApp );
+        auto& config = Configuration::getSynced();
+        const auto original = config;
+        const auto restore = qScopeGuard( [&] { config = original; config.save(); } );
+        QTemporaryDir dir;
+        QVERIFY( dir.isValid() );
+        QSettings settings( dir.filePath( "accent.ini" ), QSettings::IniFormat );
+        config.saveToStorage( settings );
+        settings.setValue( "view.accentColor", "#9c42bf" );
+        config.retrieveFromStorage( settings );
+        config.setUiThemeMode( UiThemeMode::Light );
+        config.save();
+        QString error;
+        auto runtime = UiRuntime::create( app, &error );
+        QVERIFY2( runtime, qPrintable( error ) );
+        auto* style = qobject_cast<ZzFluentUI::ZzFluentStyle*>( app.style() );
+        QVERIFY( style );
+        QCOMPARE( style->themeSnapshot()->color( ZzFluentUI::ZzColorToken::Accent ), QColor( "#9c42bf" ) );
+        auto* first = app.newWindow();
+        auto* second = app.newWindow();
+        first->show();
+        second->show();
+        Q_EMIT first->uiThemeChanged( UiThemeMode::Dark );
+        QCOMPARE( style->themeSnapshot()->color( ZzFluentUI::ZzColorToken::Accent ), QColor( "#9c42bf" ) );
+
+        settings.setValue( "view.accentColor", "#217a46" );
+        config.retrieveFromStorage( settings );
+        config.save();
+        Q_EMIT first->uiThemeChanged( UiThemeMode::Dark );
+        QTRY_COMPARE( first->palette().color( QPalette::Highlight ), QColor( "#217a46" ) );
+        QTRY_COMPARE( second->palette().color( QPalette::Highlight ), QColor( "#217a46" ) );
+        Q_EMIT second->windowChrome()->themeModeRequested( ZzFluentUI::ZzThemeMode::Light );
+        QCOMPARE( style->themeSnapshot()->color( ZzFluentUI::ZzColorToken::Accent ), QColor( "#217a46" ) );
+    }
+
     void closesAndDestroysWindowBeforeRuntimeShutdown()
     {
         auto& app = *qobject_cast<KloggApp*>(qApp);

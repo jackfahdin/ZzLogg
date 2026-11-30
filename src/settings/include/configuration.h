@@ -313,6 +313,16 @@ class Configuration final : public Persistable<Configuration> {
     {
         uiThemeMode_ = mode;
     }
+    QColor uiAccentColor() const
+    {
+        return uiAccentColor_;
+    }
+    void setUiAccentColor( QColor color )
+    {
+        // Match ZzThemeController's default; UI accents must remain opaque.
+        uiAccentColor_ = color.isValid() ? color.toRgb() : QColor( QStringLiteral( "#0067c0" ) );
+        uiAccentColor_.setAlpha( 255 );
+    }
 
     bool enableLogging() const
     {
@@ -575,6 +585,7 @@ class Configuration final : public Persistable<Configuration> {
     bool minimizeToTray_ = false;
     QString style_;
     UiThemeMode uiThemeMode_ = UiThemeMode::System;
+    QColor uiAccentColor_{ QStringLiteral( "#0067c0" ) };
 
     // Default settings for new views
     bool searchAutoRefresh_ = false;

@@ -86,6 +86,7 @@ std::unique_ptr<UiRuntime> UiRuntime::create( KloggApp& app, QString* error )
             configuration.save();
         }
         runtime->theme_->setMode( toZzThemeMode( explicitMode ) );
+        runtime->theme_->setAccentColor( configuration.uiAccentColor() );
         app.setStyle( new ZzFluentUI::ZzFluentStyle( runtime->theme_.get() ) );
         app.setMainWindowFactory( [ runtimePtr = runtime.get() ](WindowSession session) {
             return runtimePtr->createWindow(std::move(session));
@@ -142,4 +143,5 @@ void UiRuntime::applyTheme( UiThemeMode mode, bool persist )
         configuration.save();
     }
     theme_->setMode( toZzThemeMode( mode ) );
+    theme_->setAccentColor( Configuration::get().uiAccentColor() );
 }

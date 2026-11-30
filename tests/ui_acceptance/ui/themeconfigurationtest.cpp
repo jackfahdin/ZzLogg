@@ -8,6 +8,32 @@ class ThemeConfigurationTest final : public QObject {
     Q_OBJECT
 
   private Q_SLOTS:
+    void persistsAccentAsOpaqueRgb_data()
+    {
+        QTest::addColumn<QString>( "stored" );
+        QTest::addColumn<QString>( "expected" );
+        QTest::newRow( "custom" ) << QStringLiteral( "#9c42bf" ) << QStringLiteral( "#9c42bf" );
+        QTest::newRow( "transparent" ) << QStringLiteral( "#409c42bf" ) << QStringLiteral( "#9c42bf" );
+        QTest::newRow( "invalid" ) << QStringLiteral( "broken" ) << QStringLiteral( "#0067c0" );
+        QTest::newRow( "missing" ) << QString{} << QStringLiteral( "#0067c0" );
+    }
+
+    void persistsAccentAsOpaqueRgb()
+    {
+        QFETCH( QString, stored );
+        QFETCH( QString, expected );
+        QTemporaryDir dir;
+        QVERIFY( dir.isValid() );
+        QSettings input( dir.filePath( "input.ini" ), QSettings::IniFormat );
+        if ( !stored.isEmpty() )
+            input.setValue( "view.accentColor", stored );
+        Configuration config;
+        config.retrieveFromStorage( input );
+        QSettings output( dir.filePath( "output.ini" ), QSettings::IniFormat );
+        config.saveToStorage( output );
+        QCOMPARE( output.value( "view.accentColor" ).toString(), expected );
+    }
+
     void readsAndWritesStableValues()
     {
         QTemporaryDir dir;
