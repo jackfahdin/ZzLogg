@@ -4,12 +4,97 @@
 #include "scriptednetwork.h"
 using namespace zzlogg::updateqt;
 namespace {
+const QUrl official("https://raw.githubusercontent.com/jackfahdin/ZzLogg/update-feed/preview.json");
+const std::vector<std::string> officialHosts{"raw.githubusercontent.com"};
+NetworkScript commitResponse() {
+    NetworkScript script;
+    script.body=R"({"ref":"refs/heads/update-feed","object":{"type":"commit","sha":"0123456789abcdef0123456789abcdef01234567","url":"https://evil.invalid/ignore-me"}})";
+    return script;
+}
 const QUrl feed("https://updates.example.invalid/manifest");
 const std::vector<std::string> hosts{"updates.example.invalid"};
 }
 class FetcherTest : public QObject {
     Q_OBJECT
 private slots:
+    void resolvesOfficialCommitOnlyWhenRequested() {
+        for(int scenario:{0,1,2,3}) {
+            auto* network=new ScriptedNetworkManager;
+            const bool resolve=scenario==0;
+            if(resolve) network->scripts.push_back(commitResponse());
+            NetworkScript manifest; manifest.body="signed-manifest";
+            network->scripts.push_back(manifest);
+            ManifestFetcher fetcher(network,1000,500);
+            QSignalSpy success(&fetcher,&ManifestFetcher::succeeded), failure(&fetcher,&ManifestFetcher::failed);
+            const auto url=scenario==2 ? feed : scenario==3 ? QUrl(official.toString()+"?custom=1") : official;
+            fetcher.start(url,scenario==2 ? hosts : officialHosts,scenario!=1);
+            QTRY_COMPARE(success.count(),1);
+            QCOMPARE(failure.count(),0);
+            QCOMPARE(success[0][0].toByteArray(),manifest.body);
+            QCOMPARE(network->requests.size(),resolve ? 2 : 1);
+            if(resolve) {
+                QCOMPARE(network->requests.back().url(),QUrl("https://raw.githubusercontent.com/jackfahdin/ZzLogg/0123456789abcdef0123456789abcdef01234567/preview.json"));
+                QVERIFY(!network->requests.front().rawHeader("User-Agent").isEmpty());
+            } else QCOMPARE(network->requests.front().url(),url);
+        }
+    }
+    void invalidCommitLookupNeverFallsBack_data() {
+        QTest::addColumn<int>("scenario");
+        for(int i=0;i<11;++i) QTest::newRow(qPrintable(QString::number(i))) << i;
+    }
+    void invalidCommitLookupNeverFallsBack() {
+        QFETCH(int,scenario);
+        auto* network=new ScriptedNetworkManager;
+        auto ref=commitResponse();
+        auto expected=FetchError::Http;
+        switch(scenario) {
+        case 0: ref.body.replace("0123456789abcdef0123456789abcdef01234567","../evil"); break;
+        case 1: ref.body.replace("refs/heads/update-feed","refs/heads/master"); break;
+        case 2: ref.body.replace("commit","tag"); break;
+        case 3: ref.body="invalid JSON"; break;
+        case 4: ref.status=403; break;
+        case 5: ref.status=429; break;
+        case 6: ref.status=302; ref.location="https://raw.githubusercontent.com/jackfahdin/ZzLogg/update-feed/preview.json"; expected=FetchError::Redirect; break;
+        case 7: ref.finalUrl=QUrl("https://api.github.com/unexpected"); expected=FetchError::InvalidUrl; break;
+        case 8: ref.body=QByteArray(256*1024+1,'a'); expected=FetchError::TooLarge; break;
+        case 9: ref.error=QNetworkReply::RemoteHostClosedError; expected=FetchError::Network; break;
+        case 10: ref.tlsError=true; expected=FetchError::Tls; break;
+        }
+        network->scripts={ref,NetworkScript{}};
+        ManifestFetcher fetcher(network,1000,500);
+        QSignalSpy success(&fetcher,&ManifestFetcher::succeeded), failure(&fetcher,&ManifestFetcher::failed);
+        fetcher.start(official,officialHosts,true);
+        QTRY_COMPARE(failure.count(),1);
+        QCOMPARE(qvariant_cast<FetchError>(failure[0][0]),expected);
+        QCOMPARE(success.count(),0);
+        QCOMPARE(network->requests.size(),1);
+    }
+    void resolvingSharesDeadlineAndCanBeCancelled() {
+        for(int scenario:{0,1,2}) {
+            auto* network=new ScriptedNetworkManager;
+            auto ref=commitResponse();
+            ref.responseDelayMs=scenario==0 ? 200 : 0;
+            ref.hang=scenario==1;
+            NetworkScript manifest; manifest.responseDelayMs=400; manifest.hang=scenario==2;
+            network->scripts={ref,manifest};
+            ManifestFetcher fetcher(network,500,1000);
+            QSignalSpy success(&fetcher,&ManifestFetcher::succeeded), failure(&fetcher,&ManifestFetcher::failed);
+            fetcher.start(official,officialHosts,true);
+            if(scenario==1) fetcher.cancel();
+            if(scenario==2) { QTRY_COMPARE(network->requests.size(),2); fetcher.cancel(); }
+            QTRY_COMPARE(failure.count(),1);
+            QCOMPARE(qvariant_cast<FetchError>(failure[0][0]),scenario==0 ? FetchError::Timeout : FetchError::Cancelled);
+            QTest::qWait(150);
+            QCOMPARE(failure.count(),1); QCOMPARE(success.count(),0);
+        }
+    }
+    void resolutionStillRequiresAllowedManifestHost() {
+        auto* network=new ScriptedNetworkManager;
+        ManifestFetcher fetcher(network,1000,500);
+        QSignalSpy failure(&fetcher,&ManifestFetcher::failed);
+        fetcher.start(official,hosts,true);
+        QCOMPARE(failure.count(),1); QVERIFY(network->requests.isEmpty());
+    }
     void rejectsDowngrade() {
         auto* network=new ScriptedNetworkManager;
         NetworkScript redirect; redirect.status=302; redirect.location="http://updates.example.invalid/manifest";

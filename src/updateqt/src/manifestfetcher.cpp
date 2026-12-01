@@ -1,11 +1,15 @@
 #include "zzlogg/updateqt/manifestfetcher.h"
 #include "networkpolicy_p.h"
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QRegularExpression>
 namespace zzlogg::updateqt {
 using detail::allowed;
 using detail::redirectStatus;
 using detail::validLocation;
 namespace {
 constexpr qsizetype limit = 256 * 1024;
+const QUrl refUrl(QStringLiteral("https://api.github.com/repos/jackfahdin/ZzLogg/git/ref/heads/update-feed"));
 }
 ManifestFetcher::ManifestFetcher(QObject* parent) : ManifestFetcher(new QNetworkAccessManager,30000,10000,parent) {}
 ManifestFetcher::ManifestFetcher(QNetworkAccessManager* transport,int totalMs,int inactivityMs,QObject* parent)
@@ -34,25 +38,39 @@ void ManifestFetcher::releaseReply()
         old->deleteLater();
     }
 }
-void ManifestFetcher::start(const QUrl& url,const std::vector<std::string>& hosts)
+bool ManifestFetcher::supportsLatestResolution(const QUrl& url)
+{
+    return url == QUrl(QStringLiteral("https://raw.githubusercontent.com/jackfahdin/ZzLogg/update-feed/stable.json"))
+        || url == QUrl(QStringLiteral("https://raw.githubusercontent.com/jackfahdin/ZzLogg/update-feed/preview.json"));
+}
+bool ManifestFetcher::requestAllowed(const QUrl& url) const
+{
+    // This narrow exception is only for the ref lookup, never for artifacts or redirects.
+    return resolving_ ? url == refUrl : allowed(url,hosts_,environment_);
+}
+void ManifestFetcher::start(const QUrl& url,const std::vector<std::string>& hosts,bool resolveLatest)
 {
     // A new start supersedes the previous operation without a stale terminal signal.
     active_=false;
     total_.stop(); inactivity_.stop(); releaseReply();
     hosts_=hosts; bytes_.clear(); redirects_=0; active_=true;
     if (!allowed(url,hosts_,environment_)) { fail(FetchError::InvalidUrl); return; }
+    manifestUrl_=url;
+    resolving_=resolveLatest && supportsLatestResolution(url);
     total_.start(totalMs_);
-    request(url);
+    request(resolving_ ? refUrl : url);
 }
 void ManifestFetcher::request(const QUrl& url)
 {
-    if (!allowed(url,hosts_,environment_)) { fail(FetchError::InvalidUrl); return; }
+    if (!requestAllowed(url)) { fail(FetchError::InvalidUrl); return; }
     QNetworkRequest request(url);
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,QNetworkRequest::ManualRedirectPolicy);
     request.setAttribute(QNetworkRequest::CookieLoadControlAttribute,QNetworkRequest::Manual);
     request.setAttribute(QNetworkRequest::CookieSaveControlAttribute,QNetworkRequest::Manual);
     request.setAttribute(QNetworkRequest::AuthenticationReuseAttribute,QNetworkRequest::Manual);
     request.setAttribute(QNetworkRequest::CacheLoadControlAttribute,QNetworkRequest::AlwaysNetwork);
+    request.setAttribute(QNetworkRequest::CacheSaveControlAttribute,false);
+    request.setRawHeader("User-Agent","ZzLogg-Updater");
     request.setRawHeader("Accept-Encoding","identity");
     request.setRawHeader("Accept","application/json");
     request.setTransferTimeout(inactivityMs_);
@@ -71,7 +89,7 @@ void ManifestFetcher::request(const QUrl& url)
 bool ManifestFetcher::headers()
 {
     if (!active_ || !reply_) return false;
-    if (!allowed(reply_->url(),hosts_,environment_)) { fail(FetchError::InvalidUrl); return false; }
+    if (!requestAllowed(reply_->url())) { fail(FetchError::InvalidUrl); return false; }
     const auto encoding=reply_->rawHeader("Content-Encoding").trimmed().toLower();
     if (!encoding.isEmpty() && encoding != "identity") { fail(FetchError::Http); return false; }
     if (reply_->hasRawHeader("Content-Length")) {
@@ -111,6 +129,7 @@ void ManifestFetcher::finish()
     }
     const auto status=reply_->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
     if (redirectStatus(status)) {
+        if (resolving_) { fail(FetchError::Redirect); return; }
         const auto location=reply_->rawHeader("Location");
         if (redirects_>=3 || !validLocation(location)) { fail(FetchError::Redirect); return; }
         const auto target=reply_->url().resolved(QUrl::fromEncoded(location,QUrl::StrictMode));
@@ -123,6 +142,24 @@ void ManifestFetcher::finish()
     if (reply_->hasRawHeader("Content-Length")
         && reply_->rawHeader("Content-Length").toULongLong()!=quint64(bytes_.size())) {
         fail(FetchError::Http); return;
+    }
+    if (resolving_) {
+        const auto ref=QJsonDocument::fromJson(bytes_).object();
+        const auto object=ref.value(QStringLiteral("object")).toObject();
+        const auto sha=object.value(QStringLiteral("sha")).toString();
+        static const QRegularExpression commit(QStringLiteral("\\A[0-9a-fA-F]{40}\\z"));
+        if (ref.value(QStringLiteral("ref")).toString()!=QStringLiteral("refs/heads/update-feed")
+            || object.value(QStringLiteral("type")).toString()!=QStringLiteral("commit")
+            || !commit.match(sha).hasMatch()) {
+            fail(FetchError::Http); return;
+        }
+        // Construct the immutable URL ourselves; the API cannot choose another source.
+        auto path=manifestUrl_.path();
+        path.replace(QStringLiteral("/update-feed/"),QStringLiteral("/")+sha+QStringLiteral("/"));
+        manifestUrl_.setPath(path);
+        releaseReply(); bytes_.clear(); resolving_=false;
+        request(manifestUrl_); // Keep the original total deadline across both requests.
+        return;
     }
     active_=false; total_.stop(); inactivity_.stop(); releaseReply();
     const auto result=std::move(bytes_);

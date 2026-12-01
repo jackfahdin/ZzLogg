@@ -66,7 +66,10 @@ bool UpdateService::changeChannel(Channel channel)
 void UpdateService::requestCheck(Channel channel,CheckOrigin origin)
 {
     if (!validChannel(channel) || (origin==CheckOrigin::Background && !automatic_)) return;
-    if (active_ && channel==channel_) {
+    const auto& url=channel==Channel::Stable ? config_.stableUrl : config_.previewUrl;
+    const bool refreshBackground=active_ && !manual_ && origin==CheckOrigin::Manual
+        && ManifestFetcher::supportsLatestResolution(QUrl(url,QUrl::StrictMode));
+    if (active_ && channel==channel_ && !refreshBackground) {
         if (origin==CheckOrigin::Manual && !manual_) {
             manual_=true; snapshot_.presentToUser=true; emit snapshotChanged();
         }
@@ -88,8 +91,7 @@ void UpdateService::requestCheck(Channel channel,CheckOrigin origin)
     publish(CheckStatus::Checking,manual_);
     // A UI slot may cancel, switch channel, or close the owner during notification.
     if (!guard || generation_!=generation || !active_) return;
-    const auto& url=channel==Channel::Stable ? config_.stableUrl : config_.previewUrl;
-    fetcher_.start(QUrl(url,QUrl::StrictMode),config_.allowedHosts);
+    fetcher_.start(QUrl(url,QUrl::StrictMode),config_.allowedHosts,manual_);
 }
 void UpdateService::received(const QByteArray& bytes)
 {

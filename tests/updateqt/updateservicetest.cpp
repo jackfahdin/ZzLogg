@@ -22,6 +22,44 @@ NetworkScript signedScript(nlohmann::json payload=update_fixture::payload()) {
 class ServiceTest : public QObject {
     Q_OBJECT
 private slots:
+    void manualOfficialFeedResolvesCommit_data() {
+        QTest::addColumn<bool>("backgroundFirst");
+        QTest::addColumn<bool>("badSignature");
+        QTest::newRow("manual") << false << false;
+        QTest::newRow("replace-background") << true << false;
+        QTest::newRow("still-verifies-signature") << false << true;
+    }
+    void manualOfficialFeedResolvesCommit() {
+        QFETCH(bool,backgroundFirst); QFETCH(bool,badSignature);
+        QTemporaryDir directory;
+        auto store=std::make_shared<UpdateStateStore>(directory.filePath("state.json"));
+        auto config=configuration();
+        config.stableUrl="https://raw.githubusercontent.com/jackfahdin/ZzLogg/update-feed/stable.json";
+        config.allowedHosts.push_back("raw.githubusercontent.com");
+        auto* network=new ScriptedNetworkManager;
+        if(backgroundFirst) { NetworkScript pending; pending.hang=true; network->scripts.push_back(pending); }
+        NetworkScript ref;
+        ref.body=R"({"ref":"refs/heads/update-feed","object":{"type":"commit","sha":"0123456789abcdef0123456789abcdef01234567"}})";
+        network->scripts.push_back(ref);
+        auto manifest=signedScript();
+        if(badSignature) manifest.body="{}";
+        network->scripts.push_back(manifest);
+        UpdateService service(config,store,{},[]{return 1800000000;},nullptr,[&]{return network;});
+        if(backgroundFirst) {
+            service.requestCheck(Channel::Stable,CheckOrigin::Background);
+            QCOMPARE(network->requests[0].url(),QUrl(config.stableUrl));
+        }
+        service.requestCheck(Channel::Stable,CheckOrigin::Manual);
+        service.requestCheck(Channel::Stable,CheckOrigin::Manual);
+        QTRY_COMPARE(service.snapshot().status,badSignature ? CheckStatus::VerificationFailed : CheckStatus::ReleaseInformation);
+        QCOMPARE(network->requests.size(),backgroundFirst ? 3 : 2);
+        QCOMPARE(network->requests[backgroundFirst ? 1 : 0].url(),
+            QUrl("https://api.github.com/repos/jackfahdin/ZzLogg/git/ref/heads/update-feed"));
+        QCOMPARE(network->requests.back().url(),QUrl("https://raw.githubusercontent.com/jackfahdin/ZzLogg/0123456789abcdef0123456789abcdef01234567/stable.json"));
+        QCOMPARE(service.snapshot().release.has_value(),!badSignature);
+        QCOMPARE(store->read(Channel::Stable).value->accepted.has_value(),!badSignature);
+        QVERIFY(service.snapshot().presentToUser);
+    }
     void informationalVersionComparisonDoesNotGrantInstallAuthority() {
       for (const auto channel : {Channel::Stable, Channel::Preview}) {
         for (unsigned patch : {0u, 1u, 2u}) {
