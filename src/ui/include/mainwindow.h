@@ -140,6 +140,7 @@ class MainWindow : public QMainWindow {
     void editHighlighters();
     void editPredefinedFilters( const QString& newFilter = {} );
     void options();
+    void configureSyntaxHighlighting();
     void about();
     void aboutQt();
     void documentation();

@@ -151,6 +151,16 @@ Rule order and set order affect the result: rules are evaluated from bottom to t
 
 Export highlighter settings with a `.conf` extension to import them on another machine. Each set has a unique ID; import adds only sets whose IDs are not already present.
 
+<a name="syntax-highlighting"></a>
+
+### Syntax highlighting and colors
+
+Use **View → Syntax highlighting** or the syntax name on the right of the status bar to choose a syntax for the current file. Automatic detection uses the filename and checks the beginning of generic logs for common Android Logcat formats. **Plain text** turns off syntax colors for that file.
+
+**More syntaxes and themes…** lets you search all selectable syntaxes by language, extension or category, and preview the beginning of the current file or a built-in example. Choose separate color themes for the light and dark interface, then click **Apply**. The syntax applies to the current file; colors apply to all files. **Cancel** discards preview selections. Search highlights and custom highlighting rules still take priority over syntax colors.
+
+Use **Import syntax…** for KSyntaxHighlighting XML definitions or **Import theme…** for `.theme` files. Import immediately saves resources under `syntax-highlighting` in the current data directory; **Open rules folder** opens it. Import dependencies before definitions that reference other custom syntaxes.
+
 <a name="color-labels"></a>
 
 ### Color labels

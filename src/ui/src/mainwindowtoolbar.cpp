@@ -64,7 +64,7 @@ void MainWindow::createToolBars()
     connect( languageMenu, &QMenu::aboutToShow, this, [ this, languageMenu ] {
         const auto* crawler = currentCrawlerWidget();
         for ( auto* action : languageMenu->actions() )
-            action->setChecked( crawler && action->data().toString() == crawler->syntaxLanguage() );
+            if (action->isCheckable()) action->setChecked( crawler && action->data().toString() == crawler->syntaxLanguage() );
     } );
     languageButton->setMenu( languageMenu );
     languageButton->setPopupMode( QToolButton::InstantPopup );

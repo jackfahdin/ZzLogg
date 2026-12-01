@@ -1,6 +1,10 @@
 #include "applicationlanguage.h"
 #include "../../testsupport/canonicaltemporarydir.h"
 #include "configuration.h"
+#include "codesyntax.h"
+#include "syntaxhighlightingdialog.h"
+#include <QPlainTextEdit>
+#include <QTreeWidget>
 #include "crawlerwidget.h"
 #include "documentworkspace.h"
 #include "infoline.h"
@@ -632,6 +636,7 @@ class ApplicationTranslationTest final : public QObject {
     void opensEncodingMenuFromMenuBar();
     void rendersLayoutsAcrossThemesAndLanguages();
     void rendersAuxiliaryLayoutsAcrossThemesAndLanguages();
+    void syntaxDialogTranslatesAndRenders();
     void closesLastDocumentAndReopensThroughWorkspace();
     void activatesExistingDocumentInItsOwningWindow();
     void opensAndSearchesLargeLog();
@@ -1894,6 +1899,91 @@ void ApplicationTranslationTest::rendersLayoutsAcrossThemesAndLanguages()
                 QVERIFY(panel->grab().save(QDir(captureDir).filePath("search-off-" + name)));
             }
         }
+    }
+}
+
+void ApplicationTranslationTest::syntaxDialogTranslatesAndRenders()
+{
+    auto* previousStyle = QApplication::style();
+    const auto previousPalette = QApplication::palette();
+    const auto previousFluent = qApp->property("zzlogg.fluentUi");
+    previousStyle->setParent(nullptr);
+    auto& theme = testTheme();
+    const auto previousMode = theme.mode();
+    auto restore = qScopeGuard([&] {
+        theme.setMode(previousMode);
+        QApplication::setStyle(previousStyle);
+        QApplication::setPalette(previousPalette);
+        qApp->setProperty("zzlogg.fluentUi", previousFluent);
+        MainWindow::installLanguage("en");
+    });
+    qApp->setProperty("zzlogg.fluentUi", true);
+    QApplication::setStyle(new ZzFluentUI::ZzFluentStyle(&theme));
+    QTemporaryDir logs;
+    const auto path = logs.filePath("android.log");
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write("12-01 10:24:35.120  1520  1604 I Network: Connection established\n"
+               "12-01 10:24:35.140  1520  1604 D Network: retry=0 address=192.168.1.20\n"
+               "12-01 10:24:36.220  1520  1604 W Network: Request timed out (3000 ms)\n"
+               "12-01 10:24:37.300  1520  1604 E AndroidRuntime: java.net.SocketTimeoutException\n"
+               "12-01 10:24:37.301  1520  1604 E AndroidRuntime:     at example.Client.connect(Client.java:42)\n");
+    file.close();
+    const QString captureDir = QDir(QStringLiteral(ZZLOGG_UI_CAPTURE_DIR))
+        .filePath(QGuiApplication::platformName());
+    QVERIFY(QDir().mkpath(captureDir));
+    for (const bool dark : {false, true}) {
+        theme.setMode(dark ? ZzFluentUI::ZzThemeMode::Dark : ZzFluentUI::ZzThemeMode::Light);
+        QCOMPARE(MainWindow::installLanguage("en"), 0);
+        MainWindow window(WindowSession(std::make_shared<Session>(), "syntax-capture", 0), {theme});
+        window.resize(1100, 720);
+        window.loadFileNonInteractive(path);
+        window.show();
+        auto* document = window.findChild<CrawlerWidget*>();
+        QVERIFY(document);
+        QTRY_COMPARE(document->syntaxDefinitionName(), QString("Logcat"));
+        auto* indicator = window.findChild<QToolButton*>("languageButton");
+        QVERIFY(indicator);
+        QTRY_COMPARE(indicator->text(), QString("Logcat"));
+        auto* action = window.findChild<QAction*>("configureSyntaxHighlightingAction");
+        QVERIFY(action);
+        action->trigger();
+        auto* dialog = window.findChild<SyntaxHighlightingDialog*>();
+        QVERIFY(dialog);
+        auto* search = dialog->findChild<QLineEdit*>("syntaxSearchEdit");
+        auto* tree = dialog->findChild<QTreeWidget*>("syntaxLanguageTree");
+        auto* preview = dialog->findChild<QPlainTextEdit*>("syntaxPreview");
+        auto* lightTheme = dialog->findChild<QComboBox*>("syntaxLightThemeCombo");
+        auto* darkTheme = dialog->findChild<QComboBox*>("syntaxDarkThemeCombo");
+        QVERIFY(search && tree && preview && lightTheme && darkTheme);
+        // Newly exposed definitions are searchable by extension, not just name.
+        search->setText("*.qml");
+        bool found = false;
+        for (QTreeWidgetItemIterator it(tree); *it; ++it)
+            if (!(*it)->isHidden() && (*it)->text(0) == QString("QML")) found = true;
+        QVERIFY(found);
+        search->setText("Logcat");
+        for (QTreeWidgetItemIterator it(tree); *it; ++it)
+            if ((*it)->data(0, Qt::UserRole).toString() == QString("syntax:Logcat"))
+                tree->setCurrentItem(*it);
+        QCOMPARE(dialog->selectedLanguage(), QString("syntax:Logcat"));
+        if (dark) darkTheme->setCurrentIndex(darkTheme->findData("Dracula"));
+        else lightTheme->setCurrentIndex(lightTheme->findData("Breeze Light"));
+        QTRY_VERIFY(!preview->extraSelections().isEmpty());
+        QCOMPARE(MainWindow::installLanguage("zh_TW"), 0);
+        QTRY_COMPARE(dialog->windowTitle(), QString::fromUtf8("語法醒目提示"));
+        QCOMPARE(MainWindow::installLanguage("zh_CN"), 0);
+        QTRY_COMPARE(dialog->windowTitle(), QString::fromUtf8("语法高亮"));
+        QVERIFY(search->placeholderText().contains(QString::fromUtf8("扩展名")));
+        QCOMPARE(dialog->selectedLanguage(), QString("syntax:Logcat"));
+        auto* apply = dialog->findChild<QPushButton*>("applySyntaxButton");
+        QVERIFY(apply);
+        QTRY_COMPARE(apply->text(), QString::fromUtf8("应用"));
+        QTRY_VERIFY(!preview->extraSelections().isEmpty());
+        QVERIFY(dialog->grab().save(captureDir + (dark ? "/syntax-dark.png" : "/syntax-light.png")));
+        dialog->reject();
+        QCoreApplication::processEvents();
+        QVERIFY(window.grab().save(captureDir + (dark ? "/syntax-logcat-dark.png" : "/syntax-logcat-light.png")));
     }
 }
 

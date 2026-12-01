@@ -867,6 +867,10 @@ nand  兩者不同時符合；nor  兩者都不符合
         <source>Auto</source>
         <translation>自動</translation>
     </message>
+    <message>
+        <source>More syntaxes and themes…</source>
+        <translation>更多語法與配色…</translation>
+    </message>
 </context>
 <context>
     <name>AboutDialog</name>
@@ -3144,6 +3148,26 @@ Update log and recovery backup:</source>
         <source>Diff</source>
         <translation>差異檔案</translation>
     </message>
+    <message>
+        <source>Choose an XML syntax definition or a .theme file.</source>
+        <translation>請選擇 XML 語法規則或 .theme 配色檔案。</translation>
+    </message>
+    <message>
+        <source>Syntax resources must be smaller than 4 MiB.</source>
+        <translation>語法規則和配色檔案必須小於 4 MiB。</translation>
+    </message>
+    <message>
+        <source>The theme file is invalid or incomplete.</source>
+        <translation>配色檔案無效或不完整。</translation>
+    </message>
+    <message>
+        <source>The syntax definition is invalid or incomplete.</source>
+        <translation>語法規則無效或不完整。</translation>
+    </message>
+    <message>
+        <source>Cannot create syntax resource directory: %1</source>
+        <translation>無法建立語法資源資料夾：%1</translation>
+    </message>
 </context>
 <context>
     <name>Downloader</name>
@@ -4482,6 +4506,177 @@ Update log and recovery backup:</source>
     <message>
         <source>颜色选择器</source>
         <translation>顏色選擇器</translation>
+    </message>
+</context>
+<context>
+    <name>SyntaxHighlightingDialog</name>
+    <message>
+        <source>3D</source>
+        <translation>三維圖形</translation>
+    </message>
+    <message>
+        <source>Assembler</source>
+        <translation>組合語言</translation>
+    </message>
+    <message>
+        <source>Configuration</source>
+        <translation>設定檔</translation>
+    </message>
+    <message>
+        <source>Database</source>
+        <translation>資料庫</translation>
+    </message>
+    <message>
+        <source>Hardware</source>
+        <translation>硬體描述</translation>
+    </message>
+    <message>
+        <source>Markup</source>
+        <translation>標記語言</translation>
+    </message>
+    <message>
+        <source>Other</source>
+        <translation>其他</translation>
+    </message>
+    <message>
+        <source>Scientific</source>
+        <translation>科學計算</translation>
+    </message>
+    <message>
+        <source>Scripts</source>
+        <translation>指令碼</translation>
+    </message>
+    <message>
+        <source>Sources</source>
+        <translation>程式語言</translation>
+    </message>
+    <message>
+        <source>Unable to open the rules folder.</source>
+        <translation>無法開啟規則資料夾。</translation>
+    </message>
+    <message>
+        <source>Default</source>
+        <translation>預設配色</translation>
+    </message>
+    <message>
+        <source>Automatic</source>
+        <translation>自動識別</translation>
+    </message>
+    <message>
+        <source>Plain text</source>
+        <translation>純文字</translation>
+    </message>
+    <message>
+        <source>%1 syntax definitions</source>
+        <translation>%1 種語法</translation>
+    </message>
+    <message>
+        <source>No matching syntax definitions</source>
+        <translation>沒有符合的語法</translation>
+    </message>
+    <message>
+        <source>No file preview available.</source>
+        <translation>暫無可預覽的檔案內容。</translation>
+    </message>
+    <message>
+        <source>No built-in example for this syntax. Select Current file to preview your content.</source>
+        <translation>此語法暫無內建範例，請選擇「目前檔案」預覽實際內容。</translation>
+    </message>
+    <message>
+        <source>Import color theme</source>
+        <translation>匯入配色主題</translation>
+    </message>
+    <message>
+        <source>Import syntax definition</source>
+        <translation>匯入語法規則</translation>
+    </message>
+    <message>
+        <source>Color themes (*.theme)</source>
+        <translation>配色主題 (*.theme)</translation>
+    </message>
+    <message>
+        <source>Syntax definitions (*.xml)</source>
+        <translation>語法規則 (*.xml)</translation>
+    </message>
+    <message>
+        <source>Imported %1. It is now available in the lists above.</source>
+        <translation>已匯入 %1，可在上方清單中選擇。</translation>
+    </message>
+    <message>
+        <source>Syntax highlighting</source>
+        <translation>語法醒目提示</translation>
+    </message>
+    <message>
+        <source>Choose a syntax and preview its colors. Themes apply to all files; search and custom highlights take priority.</source>
+        <translation>選擇語法並預覽配色。配色套用於所有檔案，搜尋與自訂醒目提示優先顯示。</translation>
+    </message>
+    <message>
+        <source>Search languages, file extensions or categories…</source>
+        <translation>搜尋語言、副檔名或分類…</translation>
+    </message>
+    <message>
+        <source>Search syntax definitions</source>
+        <translation>搜尋語法規則</translation>
+    </message>
+    <message>
+        <source>Syntax definitions</source>
+        <translation>語法規則</translation>
+    </message>
+    <message>
+        <source>Light interface</source>
+        <translation>淺色介面配色</translation>
+    </message>
+    <message>
+        <source>Dark interface</source>
+        <translation>深色介面配色</translation>
+    </message>
+    <message>
+        <source>Preview</source>
+        <translation>效果預覽</translation>
+    </message>
+    <message>
+        <source>Current file</source>
+        <translation>目前檔案</translation>
+    </message>
+    <message>
+        <source>Example</source>
+        <translation>範例</translation>
+    </message>
+    <message>
+        <source>Light</source>
+        <translation>淺色</translation>
+    </message>
+    <message>
+        <source>Dark</source>
+        <translation>深色</translation>
+    </message>
+    <message>
+        <source>Preview content</source>
+        <translation>預覽內容</translation>
+    </message>
+    <message>
+        <source>Preview appearance</source>
+        <translation>預覽外觀</translation>
+    </message>
+    <message>
+        <source>Import syntax…</source>
+        <translation>匯入語法…</translation>
+    </message>
+    <message>
+        <source>Import theme…</source>
+        <translation>匯入配色…</translation>
+    </message>
+    <message>
+        <source>Open rules folder</source>
+        <translation>開啟規則資料夾</translation>
+    </message>
+    <message>
+        <source>Apply</source>
+        <translation>套用</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>取消</translation>
     </message>
 </context>
 </TS>

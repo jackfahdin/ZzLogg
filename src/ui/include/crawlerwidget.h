@@ -91,6 +91,8 @@ public:
     QString syntaxLanguage() const;
     // Effective KSyntaxHighlighting definition name (empty when none/plain).
     QString syntaxDefinitionName() const;
+    QStringList syntaxPreview() const;
+    void applySyntaxThemes();
 
 
     // Get the line number of the first line displayed.
@@ -163,6 +165,7 @@ protected:
     void changeEvent( QEvent* event ) override;
 
 Q_SIGNALS:
+    void syntaxDefinitionChanged();
     // Sent to signal the client load has progressed,
     // passing the completion percentage.
     void loadingProgressed( int progress );

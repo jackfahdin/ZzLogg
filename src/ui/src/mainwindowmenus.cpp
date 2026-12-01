@@ -65,8 +65,16 @@ void MainWindow::createMenus(QMenuBar& container)
     auto* syntaxGroup = new QActionGroup(syntaxMenu);
     QList<QPair<QString, QString>> languages{
         {"auto", tr("Automatic")}, {"plain", tr("Plain text")}};
-    for (const auto& entry : CodeSyntax::availableLanguages())
-        languages.append({entry.key, entry.display});
+    const QStringList common{"log", "Logcat", "json", "xml", "yaml", "ini", "cpp", "python", "rust"};
+    const auto definitions = CodeSyntax::availableLanguages();
+    for (const auto& key : common) {
+        for (const auto& entry : definitions) {
+            if (entry.key == key || entry.display == key) {
+                languages.append({entry.key, entry.display});
+                break;
+            }
+        }
+    }
     for (const auto& language : languages) {
         auto* action = syntaxMenu->addAction(language.second);
         action->setData(language.first);
@@ -79,6 +87,10 @@ void MainWindow::createMenus(QMenuBar& container)
             }
         });
     }
+    syntaxMenu->addSeparator();
+    auto* configureSyntax = syntaxMenu->addAction(tr("More syntaxes and themes…"));
+    configureSyntax->setObjectName(QStringLiteral("configureSyntaxHighlightingAction"));
+    connect(configureSyntax, &QAction::triggered, this, &MainWindow::configureSyntaxHighlighting);
     connect(viewMenu, &QMenu::aboutToShow, this, [this, syntaxGroup] {
         const auto* crawler = currentCrawlerWidget();
         syntaxMenu->setEnabled(crawler != nullptr);

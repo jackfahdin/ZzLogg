@@ -1,6 +1,14 @@
 #include <QtTest>
 #include "../../testsupport/canonicaltemporarydir.h"
 #include <QLabel>
+#include <QDialog>
+#include <QComboBox>
+#include <QPlainTextEdit>
+#include <QDialogButtonBox>
+#include <QLineEdit>
+#include <QTreeWidget>
+#include <QPushButton>
+#include <QTimer>
 #include <QScrollBar>
 #include <QStatusBar>
 #include <QFile>
@@ -186,6 +194,126 @@ private Q_SLOTS:
         syntax.setLanguage("plain");
         QVERIFY(!hasCommentColor());
     }
+    void syntaxPreviewRetainsCompleteLinesWithinBudget() {
+        const auto path = root_.filePath("long-records.log");
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        const QByteArray record = "INFO " + QByteArray(3000, 'x') + "\n";
+        for (int i = 0; i < 32; ++i) file.write(record);
+        file.close();
+        MainWindow window{WindowSession{std::make_shared<Session>(), "syntax-preview", 0}};
+        window.loadFileNonInteractive(path);
+        auto* document = window.findChild<CrawlerWidget*>();
+        QVERIFY(document);
+        QTRY_VERIFY_WITH_TIMEOUT(CrawlerAccess::loaded(*document), 10000);
+        const auto preview = document->syntaxPreview();
+        QVERIFY(!preview.isEmpty());
+        QVERIFY(preview.size() < 32);
+        QCOMPARE(preview.first().toUtf8(), record.left(record.size() - 1));
+        QVERIFY(preview.join('\n').toUtf8().size() <= 64 * 1024);
+    }
+    void syntaxBrowserEntryOpensDialog() {
+        MainWindow window{WindowSession{std::make_shared<Session>(), "syntax-browser", 0}};
+        window.loadFileNonInteractive(file_);
+        auto* crawler = window.findChild<CrawlerWidget*>();
+        QVERIFY(crawler);
+        QTRY_VERIFY_WITH_TIMEOUT(CrawlerAccess::loaded(*crawler), 10000);
+        auto* action = window.findChild<QAction*>("configureSyntaxHighlightingAction");
+        QVERIFY(action);
+        action->trigger();
+        auto* dialog = window.findChild<QDialog*>("syntaxHighlightingDialog");
+        QVERIFY(dialog);
+        QTRY_VERIFY(dialog->isVisible());
+        auto* filter = dialog->findChild<QLineEdit*>("syntaxSearchEdit");
+        auto* tree = dialog->findChild<QTreeWidget*>("syntaxLanguageTree");
+        QVERIFY(filter && tree);
+        filter->setText("Logcat");
+        QTreeWidgetItem* logcat = nullptr;
+        for (QTreeWidgetItemIterator it(tree); *it; ++it) {
+            if ((*it)->text(0).contains("Logcat", Qt::CaseInsensitive)
+                && !(*it)->isHidden() && (*it)->childCount() == 0) logcat = *it;
+        }
+        QVERIFY(logcat);
+        tree->setCurrentItem(logcat);
+        // Selection is preview-only until the user applies it.
+        QCOMPARE(crawler->syntaxLanguage(), QString("auto"));
+        auto* buttons = dialog->findChild<QDialogButtonBox*>("syntaxDialogButtons");
+        QVERIFY(buttons);
+        auto* apply = dialog->findChild<QPushButton*>("applySyntaxButton");
+        QVERIFY(apply);
+        apply->click();
+        QTRY_COMPARE(crawler->syntaxDefinitionName(), QString("Logcat"));
+        const auto selected = crawler->syntaxLanguage();
+        action->trigger();
+        dialog = window.findChild<QDialog*>("syntaxHighlightingDialog");
+        QVERIFY(dialog);
+        tree = dialog->findChild<QTreeWidget*>("syntaxLanguageTree");
+        tree->setCurrentItem(tree->topLevelItem(1)); // preview plain text, then cancel
+        dialog->reject();
+        QCOMPARE(crawler->syntaxLanguage(), selected);
+    }
+    void syntaxThemesApplyToEveryWindowAndNewDocuments() {
+        const auto previousLight = Configuration::get().syntaxLightTheme();
+        const auto previousDark = Configuration::get().syntaxDarkTheme();
+        const auto restore = qScopeGuard([&] {
+            Configuration::get().setSyntaxLightTheme(previousLight);
+            Configuration::get().setSyntaxDarkTheme(previousDark);
+            Configuration::get().save();
+        });
+        Configuration::get().setSyntaxLightTheme({});
+        Configuration::get().setSyntaxDarkTheme({});
+        const auto jsonPath = root_.filePath("themes.json");
+        QFile json(jsonPath);
+        QVERIFY(json.open(QIODevice::WriteOnly));
+        json.write("{\"name\": \"example\", \"ready\": true}\n");
+        json.close();
+        MainWindow first{WindowSession{std::make_shared<Session>(), "syntax-first", 0}};
+        MainWindow second{WindowSession{std::make_shared<Session>(), "syntax-second", 0}};
+        first.loadFileNonInteractive(jsonPath);
+        second.loadFileNonInteractive(jsonPath);
+        auto* document = first.findChild<CrawlerWidget*>();
+        auto* background = second.findChild<CrawlerWidget*>();
+        QVERIFY(document && background);
+        QTRY_VERIFY_WITH_TIMEOUT(CrawlerAccess::loaded(*document) && CrawlerAccess::loaded(*background), 10000);
+        auto* firstSyntax = document->findChild<CodeSyntax*>();
+        auto* secondSyntax = background->findChild<CodeSyntax*>();
+        QVERIFY(firstSyntax && secondSyntax);
+        QTRY_VERIFY(!firstSyntax->formats(0, false).isEmpty());
+        const auto before = firstSyntax->formats(0, false).front().color;
+        auto* action = first.findChild<QAction*>("configureSyntaxHighlightingAction");
+        QVERIFY(action);
+        action->trigger();
+        auto* dialog = first.findChild<QDialog*>("syntaxHighlightingDialog");
+        QVERIFY(dialog);
+        auto* light = dialog->findChild<QComboBox*>("syntaxLightThemeCombo");
+        auto* dark = dialog->findChild<QComboBox*>("syntaxDarkThemeCombo");
+        auto* preview = dialog->findChild<QPlainTextEdit*>("syntaxPreview");
+        QVERIFY(light && dark && preview);
+        QVERIFY(light->findData("Solarized Light") > 0);
+        QVERIFY(dark->findData("Dracula") > 0);
+        light->setCurrentIndex(light->findData("Solarized Light"));
+        dark->setCurrentIndex(dark->findData("Dracula"));
+        QTRY_VERIFY(!preview->extraSelections().isEmpty());
+        QCOMPARE(Configuration::get().syntaxLightTheme(), QString{});
+        QCOMPARE(firstSyntax->formats(0, false).front().color, before);
+        dialog->accept();
+        QCOMPARE(Configuration::get().syntaxLightTheme(), QString("Solarized Light"));
+        QCOMPARE(Configuration::get().syntaxDarkTheme(), QString("Dracula"));
+        QTRY_VERIFY(!firstSyntax->formats(0, false).isEmpty());
+        QTRY_VERIFY(!secondSyntax->formats(0, false).isEmpty());
+        const auto after = firstSyntax->formats(0, false).front().color;
+        QVERIFY(before != after);
+        QCOMPARE(secondSyntax->formats(0, false).front().color, after);
+        MainWindow third{WindowSession{std::make_shared<Session>(), "syntax-new", 0}};
+        third.loadFileNonInteractive(jsonPath);
+        auto* newDocument = third.findChild<CrawlerWidget*>();
+        QVERIFY(newDocument);
+        QTRY_VERIFY_WITH_TIMEOUT(CrawlerAccess::loaded(*newDocument), 10000);
+        auto* newSyntax = newDocument->findChild<CodeSyntax*>();
+        QVERIFY(newSyntax);
+        QTRY_VERIFY(!newSyntax->formats(0, false).isEmpty());
+        QCOMPARE(newSyntax->formats(0, false).front().color, after);
+    }
     void syntaxMenuControlsActiveDocument() {
         MainWindow window{WindowSession{std::make_shared<Session>(), "syntax-menu", 0}};
         window.loadFileNonInteractive(file_);
@@ -194,8 +322,10 @@ private Q_SLOTS:
         QTRY_VERIFY_WITH_TIMEOUT(CrawlerAccess::loaded(*crawler), 10000);
         auto* menu = window.findChild<QMenu*>("syntaxHighlightingMenu");
         QVERIFY(menu);
-        QCOMPARE(menu->actions().size(), CodeSyntax::availableLanguages().size() + 2);
+        QVERIFY(menu->actions().size() < 20);
+        QVERIFY(window.findChild<QAction*>("configureSyntaxHighlightingAction"));
         for (auto* action : menu->actions()) {
+            if (!action->isCheckable()) continue;
             action->trigger();
             QCOMPARE(crawler->syntaxLanguage(), action->data().toString());
         }

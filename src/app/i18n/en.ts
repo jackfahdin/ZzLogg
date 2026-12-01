@@ -867,6 +867,10 @@ Lines containing error but not debug.</translation>
         <source>Auto</source>
         <translation>Auto</translation>
     </message>
+    <message>
+        <source>More syntaxes and themes…</source>
+        <translation>More syntaxes and themes…</translation>
+    </message>
 </context>
 <context>
     <name>AboutDialog</name>
@@ -3144,6 +3148,26 @@ Update log and recovery backup:</translation>
         <source>Diff</source>
         <translation>Diff</translation>
     </message>
+    <message>
+        <source>Choose an XML syntax definition or a .theme file.</source>
+        <translation>Choose an XML syntax definition or a .theme file.</translation>
+    </message>
+    <message>
+        <source>Syntax resources must be smaller than 4 MiB.</source>
+        <translation>Syntax resources must be smaller than 4 MiB.</translation>
+    </message>
+    <message>
+        <source>The theme file is invalid or incomplete.</source>
+        <translation>The theme file is invalid or incomplete.</translation>
+    </message>
+    <message>
+        <source>The syntax definition is invalid or incomplete.</source>
+        <translation>The syntax definition is invalid or incomplete.</translation>
+    </message>
+    <message>
+        <source>Cannot create syntax resource directory: %1</source>
+        <translation>Cannot create syntax resource directory: %1</translation>
+    </message>
 </context>
 <context>
     <name>Downloader</name>
@@ -4482,6 +4506,177 @@ Update log and recovery backup:</translation>
     <message>
         <source>颜色选择器</source>
         <translation>Color picker</translation>
+    </message>
+</context>
+<context>
+    <name>SyntaxHighlightingDialog</name>
+    <message>
+        <source>3D</source>
+        <translation>3D</translation>
+    </message>
+    <message>
+        <source>Assembler</source>
+        <translation>Assembler</translation>
+    </message>
+    <message>
+        <source>Configuration</source>
+        <translation>Configuration</translation>
+    </message>
+    <message>
+        <source>Database</source>
+        <translation>Database</translation>
+    </message>
+    <message>
+        <source>Hardware</source>
+        <translation>Hardware</translation>
+    </message>
+    <message>
+        <source>Markup</source>
+        <translation>Markup</translation>
+    </message>
+    <message>
+        <source>Other</source>
+        <translation>Other</translation>
+    </message>
+    <message>
+        <source>Scientific</source>
+        <translation>Scientific</translation>
+    </message>
+    <message>
+        <source>Scripts</source>
+        <translation>Scripts</translation>
+    </message>
+    <message>
+        <source>Sources</source>
+        <translation>Sources</translation>
+    </message>
+    <message>
+        <source>Unable to open the rules folder.</source>
+        <translation>Unable to open the rules folder.</translation>
+    </message>
+    <message>
+        <source>Default</source>
+        <translation>Default</translation>
+    </message>
+    <message>
+        <source>Automatic</source>
+        <translation>Automatic</translation>
+    </message>
+    <message>
+        <source>Plain text</source>
+        <translation>Plain text</translation>
+    </message>
+    <message>
+        <source>%1 syntax definitions</source>
+        <translation>%1 syntax definitions</translation>
+    </message>
+    <message>
+        <source>No matching syntax definitions</source>
+        <translation>No matching syntax definitions</translation>
+    </message>
+    <message>
+        <source>No file preview available.</source>
+        <translation>No file preview available.</translation>
+    </message>
+    <message>
+        <source>No built-in example for this syntax. Select Current file to preview your content.</source>
+        <translation>No built-in example for this syntax. Select Current file to preview your content.</translation>
+    </message>
+    <message>
+        <source>Import color theme</source>
+        <translation>Import color theme</translation>
+    </message>
+    <message>
+        <source>Import syntax definition</source>
+        <translation>Import syntax definition</translation>
+    </message>
+    <message>
+        <source>Color themes (*.theme)</source>
+        <translation>Color themes (*.theme)</translation>
+    </message>
+    <message>
+        <source>Syntax definitions (*.xml)</source>
+        <translation>Syntax definitions (*.xml)</translation>
+    </message>
+    <message>
+        <source>Imported %1. It is now available in the lists above.</source>
+        <translation>Imported %1. It is now available in the lists above.</translation>
+    </message>
+    <message>
+        <source>Syntax highlighting</source>
+        <translation>Syntax highlighting</translation>
+    </message>
+    <message>
+        <source>Choose a syntax and preview its colors. Themes apply to all files; search and custom highlights take priority.</source>
+        <translation>Choose a syntax and preview its colors. Themes apply to all files; search and custom highlights take priority.</translation>
+    </message>
+    <message>
+        <source>Search languages, file extensions or categories…</source>
+        <translation>Search languages, file extensions or categories…</translation>
+    </message>
+    <message>
+        <source>Search syntax definitions</source>
+        <translation>Search syntax definitions</translation>
+    </message>
+    <message>
+        <source>Syntax definitions</source>
+        <translation>Syntax definitions</translation>
+    </message>
+    <message>
+        <source>Light interface</source>
+        <translation>Light interface</translation>
+    </message>
+    <message>
+        <source>Dark interface</source>
+        <translation>Dark interface</translation>
+    </message>
+    <message>
+        <source>Preview</source>
+        <translation>Preview</translation>
+    </message>
+    <message>
+        <source>Current file</source>
+        <translation>Current file</translation>
+    </message>
+    <message>
+        <source>Example</source>
+        <translation>Example</translation>
+    </message>
+    <message>
+        <source>Light</source>
+        <translation>Light</translation>
+    </message>
+    <message>
+        <source>Dark</source>
+        <translation>Dark</translation>
+    </message>
+    <message>
+        <source>Preview content</source>
+        <translation>Preview content</translation>
+    </message>
+    <message>
+        <source>Preview appearance</source>
+        <translation>Preview appearance</translation>
+    </message>
+    <message>
+        <source>Import syntax…</source>
+        <translation>Import syntax…</translation>
+    </message>
+    <message>
+        <source>Import theme…</source>
+        <translation>Import theme…</translation>
+    </message>
+    <message>
+        <source>Open rules folder</source>
+        <translation>Open rules folder</translation>
+    </message>
+    <message>
+        <source>Apply</source>
+        <translation>Apply</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Cancel</translation>
     </message>
 </context>
 </TS>

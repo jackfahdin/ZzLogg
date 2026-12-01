@@ -3,6 +3,7 @@
 
 #include <QColor>
 #include <QObject>
+#include <QStringList>
 #include <QVector>
 #include <functional>
 #include <memory>
@@ -25,8 +26,19 @@ public:
     struct LanguageEntry {
         QString key;
         QString display;
+        QString section;
+        QStringList extensions;
+    };
+    struct ThemeEntry {
+        QString name;
+        bool dark;
     };
     static QVector<LanguageEntry> availableLanguages();
+    static QVector<ThemeEntry> availableThemes();
+    static QString resourceDirectory();
+    static bool importResource( const QString& filePath, bool theme, QString* error = nullptr );
+    static void reloadDefinitions();
+    void setThemes( const QString& light, const QString& dark );
     CodeSyntax( ReadLine readLine, LineCount lineCount, QObject* parent = nullptr );
     ~CodeSyntax() override;
     void setFileName( const QString& fileName );
@@ -44,4 +56,5 @@ private:
     std::unique_ptr<Private> d;
     void chooseDefinition();
     void processBatch();
+    void updateThemes();
 };

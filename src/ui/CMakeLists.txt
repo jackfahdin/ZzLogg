@@ -166,3 +166,5 @@ endif()
 set_target_properties(zzlogg_ui_runtime PROPERTIES AUTOMOC ON)
 target_sources(klogg_ui PRIVATE include/codesyntax.h src/codesyntax.cpp)
 target_link_libraries(klogg_ui PUBLIC KF6SyntaxHighlighting)
+
+target_sources(klogg_ui PRIVATE include/syntaxhighlightingdialog.h src/syntaxhighlightingdialog.cpp)

@@ -331,6 +331,8 @@ void Configuration::retrieveFromStorage( QSettings& settings )
         settings.setValue( "view.themeMode", QStringLiteral( "system" ) );
     }
     setUiAccentColor( QColor( settings.value( "view.accentColor" ).toString() ) );
+    syntaxLightTheme_ = settings.value( "syntax.lightTheme" ).toString();
+    syntaxDarkTheme_ = settings.value( "syntax.darkTheme" ).toString();
 
     auto styles = StyleManager::availableStyles();
     if ( !styles.contains( style_ ) ) {
@@ -463,6 +465,8 @@ void Configuration::saveToStorage( QSettings& settings ) const
     settings.setValue( "view.style", style_ );
     settings.setValue( "view.themeMode", uiThemeModeStorageValue( uiThemeMode_ ) );
     settings.setValue( "view.accentColor", uiAccentColor_.name( QColor::HexRgb ) );
+    settings.setValue( "syntax.lightTheme", syntaxLightTheme_ );
+    settings.setValue( "syntax.darkTheme", syntaxDarkTheme_ );
     settings.setValue( "view.language", language_ );
     settings.setValue( "view.textWrap", useTextWrap_ );
 

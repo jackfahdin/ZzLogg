@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "codesyntax.h"
+#include "storagecontext.h"
 
 #include <KSyntaxHighlighting/AbstractHighlighter>
 #include <KSyntaxHighlighting/Definition>
@@ -7,9 +8,20 @@
 #include <KSyntaxHighlighting/Repository>
 #include <KSyntaxHighlighting/State>
 #include <KSyntaxHighlighting/Theme>
+#include <ksyntaxhighlighting_version.h>
+#include <QVersionNumber>
 #include <QCache>
 #include <QElapsedTimer>
 #include <QFileInfo>
+#include <QDir>
+#include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QRegularExpression>
+#include <QSaveFile>
+#include <QSet>
+#include <QStandardPaths>
+#include <QXmlStreamReader>
 #include <QHash>
 #include <QTimer>
 #include <algorithm>
@@ -21,7 +33,9 @@
 namespace {
 constexpr auto NoPlainTextBoundary = std::numeric_limits<quint64>::max();
 constexpr size_t MaxCheckpoints = 128;
-constexpr int MaxLineLength = 16384;
+// Bound one synchronous lexer call; ordinary 20 KB log/source lines still
+// preserve multiline state. The source callback applies the same 64 KiB cap.
+constexpr int MaxLineLength = 64 * 1024;
 constexpr quint64 CheckpointInterval = 1024;
 // key is the stable session/menu token; definition is the KSyntaxHighlighting
 // repository name. Menu order follows this table.
@@ -47,30 +61,220 @@ const char* definitionForKey( const QString& key )
     }
     return nullptr;
 }
-QString keyForSuffix( const QString& fileName )
+QString keyForDefinition( const QString& name )
 {
-    const QFileInfo info( fileName );
-    const auto name = info.fileName();
-    if ( name.compare( QLatin1String( "CMakeLists.txt" ), Qt::CaseInsensitive ) == 0 )
-        return QStringLiteral( "cmake" );
-    if ( name.compare( QLatin1String( "Makefile" ), Qt::CaseInsensitive ) == 0 )
-        return QStringLiteral( "make" );
-    const auto suffix = info.suffix().toLower();
-    static const QHash<QString, QString> map{
-        { "c", "cpp" },         { "cc", "cpp" },   { "cpp", "cpp" },  { "cxx", "cpp" },
-        { "h", "cpp" },         { "hh", "cpp" },   { "hpp", "cpp" },  { "hxx", "cpp" },
-        { "ipp", "cpp" },       { "inl", "cpp" },  { "cs", "csharp" }, { "java", "java" },
-        { "js", "js" },         { "mjs", "js" },   { "cjs", "js" },   { "ts", "ts" },
-        { "json", "json" },     { "py", "python" }, { "pyw", "python" }, { "rs", "rust" },
-        { "go", "go" },         { "xml", "xml" },  { "yaml", "yaml" }, { "yml", "yaml" },
-        { "md", "markdown" },   { "markdown", "markdown" }, { "cmake", "cmake" },
-        { "sh", "bash" },       { "bash", "bash" }, { "ps1", "powershell" },
-        { "psm1", "powershell" }, { "ini", "ini" }, { "cfg", "ini" }, { "diff", "diff" },
-        { "patch", "diff" },    { "sql", "sql" },  { "html", "html" }, { "htm", "html" },
-        { "css", "css" },       { "toml", "toml" }, { "lua", "lua" },  { "mk", "make" },
-        { "mak", "make" },      { "log", "log" },
+    for ( const auto& spec : kLanguages ) {
+        if ( name == QLatin1String( spec.definition ) )
+            return QString::fromLatin1( spec.key );
+    }
+    // Exact repository names are stable and unique; the prefix prevents a new
+    // definition from colliding with a historic session token.
+    return QStringLiteral( "syntax:" ) + name;
+}
+KSyntaxHighlighting::Repository& repository()
+{
+    // Used exclusively on the GUI thread. A shared repository also ensures
+    // definitions and their states belong to the same generation after reload.
+    static KSyntaxHighlighting::Repository instance;
+    const auto path = CodeSyntax::resourceDirectory();
+    if ( !instance.customSearchPaths().contains( path ) )
+        instance.addCustomSearchPath( path );
+    return instance;
+}
+KSyntaxHighlighting::Definition definitionForLanguage( const QString& key )
+{
+    QString name;
+    if ( const auto* oldName = definitionForKey( key ) )
+        name = QString::fromLatin1( oldName );
+    else if ( key.startsWith( QLatin1String( "syntax:" ) ) )
+        name = key.mid( 7 );
+    return repository().definitionForName( name );
+}
+bool isGenericLog( const QString& fileName )
+{
+    const auto name = QFileInfo( fileName ).fileName().toLower();
+    return name.endsWith( QLatin1String( ".log" ) ) || name.contains( QLatin1String( ".log." ) )
+           || name == QLatin1String( "syslog" ) || name.startsWith( QLatin1String( "syslog." ) );
+}
+bool looksLikeLogcat( const QString& text )
+{
+    // Require Logcat's timestamp + PID/TID + one-letter level + tag, or
+    // its brief level/tag(pid) form. Generic timestamped application logs do
+    // not satisfy this signature.
+    static const QRegularExpression pattern( QStringLiteral(
+        R"(^(?:(?:\d{4}-)?\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\.\d{3,6}(?:\s+[+-]\d{4})?\s+\d+\s+\d+\s+[VDIWEFAS]\s+[^:]+:|[VDIWEFAS]/[^(:]+\(\s*\d+\s*\):))" ) );
+    return pattern.match( text ).hasMatch();
+}
+bool validThemeColor(const QJsonValue& value)
+{
+    const auto color = value.toString();
+    // Match ThemeData::readColor: QColor names alone are not accepted by the engine.
+    return color.startsWith(QLatin1Char('#')) && QColor(color).isValid();
+}
+bool validTheme( const QByteArray& bytes )
+{
+    QJsonParseError error;
+    const auto document = QJsonDocument::fromJson( bytes, &error );
+    if ( error.error != QJsonParseError::NoError || !document.isObject() )
+        return false;
+    const auto root = document.object();
+    const auto metadata = root.value( QStringLiteral( "metadata" ) ).toObject();
+    const auto styles = root.value( QStringLiteral( "text-styles" ) ).toObject();
+    const auto editor = root.value( QStringLiteral( "editor-colors" ) ).toObject();
+    if ( metadata.value( QStringLiteral( "name" ) ).toString().trimmed().isEmpty()
+         || styles.isEmpty() || editor.isEmpty() )
+        return false;
+    const auto normal = styles.value( QStringLiteral( "Normal" ) ).toObject();
+    if ( !validThemeColor(normal.value(QStringLiteral("text-color")))
+         || !validThemeColor(editor.value(QStringLiteral("BackgroundColor"))) )
+        return false;
+    for ( auto it = editor.begin(); it != editor.end(); ++it ) {
+        if ( !validThemeColor(it.value()) )
+            return false;
+    }
+    for ( auto it = styles.begin(); it != styles.end(); ++it ) {
+        if ( !it.value().isObject() )
+            return false;
+        const auto style = it.value().toObject();
+        for ( auto attr = style.begin(); attr != style.end(); ++attr ) {
+            if ( attr.key().endsWith( QLatin1String( "-color" ) )
+                 && !validThemeColor(attr.value()) )
+                return false;
+        }
+    }
+    return true;
+}
+bool validDefinition( const QByteArray& bytes )
+{
+    QXmlStreamReader xml( bytes );
+    QStringList stack;
+    QSet<QString> contexts, styles, usedStyles, keywordLists, usedKeywordLists;
+    QStringList contextReferences;
+    QString definitionName;
+    static const QSet<QString> rules = {
+        QStringLiteral( "AnyChar" ), QStringLiteral( "DetectChar" ), QStringLiteral( "Detect2Chars" ),
+        QStringLiteral( "IncludeRules" ), QStringLiteral( "Int" ), QStringLiteral( "keyword" ),
+        QStringLiteral( "LineContinue" ), QStringLiteral( "RangeDetect" ), QStringLiteral( "RegExpr" ),
+        QStringLiteral( "StringDetect" ), QStringLiteral( "WordDetect" ), QStringLiteral( "Float" ),
+        QStringLiteral( "HlCOct" ), QStringLiteral( "HlCStringChar" ), QStringLiteral( "DetectIdentifier" ),
+        QStringLiteral( "DetectSpaces" ), QStringLiteral( "HlCChar" ), QStringLiteral( "HlCHex" ),
     };
-    return map.value( suffix );
+    bool rootSeen = false;
+    while ( !xml.atEnd() ) {
+        xml.readNext();
+        if ( xml.isEndElement() ) {
+            if ( !stack.isEmpty() )
+                stack.removeLast();
+            continue;
+        }
+        if ( !xml.isStartElement() )
+            continue;
+        const auto tag = xml.name().toString();
+        const auto attributes = xml.attributes();
+        const auto parent = stack.isEmpty() ? QString{} : stack.back();
+        if ( stack.isEmpty() ) {
+            if ( rootSeen || tag != QLatin1String( "language" )
+                 || attributes.value( QLatin1String( "name" ) ).toString().trimmed().isEmpty()
+                 || attributes.value( QLatin1String( "section" ) ).isEmpty()
+                 || attributes.value( QLatin1String( "version" ) ).toInt() < 1 )
+                return false;
+            const auto kateVersion = attributes.value(QLatin1String("kateversion")).toString();
+            static const QRegularExpression versionPattern(QStringLiteral(R"(^[0-9]+\.[0-9]+$)"));
+            if (!versionPattern.match(kateVersion).hasMatch()
+                || QVersionNumber::fromString(kateVersion) > QVersionNumber(
+                    KSYNTAXHIGHLIGHTING_VERSION_MAJOR, KSYNTAXHIGHLIGHTING_VERSION_MINOR))
+                return false;
+            rootSeen = true;
+            definitionName = attributes.value( QLatin1String( "name" ) ).toString();
+        }
+        if ( ( parent == QLatin1String( "context" ) || rules.contains( parent ) ) && !rules.contains( tag ) )
+            return false;
+        if ( ( tag == QLatin1String( "highlighting" ) && parent != QLatin1String( "language" ) )
+             || ( ( tag == QLatin1String( "contexts" ) || tag == QLatin1String( "itemDatas" ) )
+                  && parent != QLatin1String( "highlighting" ) ) )
+            return false;
+        if (tag == QLatin1String("list")) {
+            const auto name = attributes.value(QLatin1String("name")).toString();
+            if (parent != QLatin1String("highlighting") || name.isEmpty() || keywordLists.contains(name))
+                return false;
+            keywordLists.insert(name);
+        }
+        if (rules.contains(tag)) {
+            static const QSet<QString> stringRules{"AnyChar", "StringDetect", "WordDetect", "RegExpr", "keyword"};
+            if (stringRules.contains(tag) && attributes.value(QLatin1String("String")).isEmpty())
+                return false;
+            if ((tag == QLatin1String("DetectChar") || tag == QLatin1String("Detect2Chars")
+                 || tag == QLatin1String("RangeDetect"))
+                && attributes.value(QLatin1String("char")).size() != 1)
+                return false;
+            if ((tag == QLatin1String("Detect2Chars") || tag == QLatin1String("RangeDetect"))
+                && attributes.value(QLatin1String("char1")).size() != 1)
+                return false;
+            if (tag == QLatin1String("IncludeRules") && attributes.value(QLatin1String("context")).isEmpty())
+                return false;
+            if (tag == QLatin1String("keyword"))
+                usedKeywordLists.insert(attributes.value(QLatin1String("String")).toString());
+        }
+        if ( tag == QLatin1String( "context" ) ) {
+            const auto name = attributes.value( QLatin1String( "name" ) ).toString();
+            if ( parent != QLatin1String( "contexts" ) || name.isEmpty() || contexts.contains( name )
+                 || attributes.value( QLatin1String( "attribute" ) ).isEmpty() )
+                return false;
+            contexts.insert( name );
+        }
+        if ( tag == QLatin1String( "itemData" ) ) {
+            const auto name = attributes.value( QLatin1String( "name" ) ).toString();
+            if ( parent != QLatin1String( "itemDatas" ) || name.isEmpty() || styles.contains( name )
+                 || !attributes.value( QLatin1String( "defStyleNum" ) ).startsWith( QLatin1String( "ds" ) ) )
+                return false;
+            styles.insert( name );
+        }
+        const auto style = attributes.value( QLatin1String( "attribute" ) ).toString();
+        if ( !style.isEmpty() )
+            usedStyles.insert( style );
+        for ( const auto& attribute : attributes ) {
+            const auto name = attribute.name();
+            if ( name == QLatin1String( "context" ) || name == QLatin1String( "lineEndContext" )
+                 || name == QLatin1String( "lineEmptyContext" ) || name == QLatin1String( "fallthroughContext" ) )
+                contextReferences.push_back( attribute.value().toString() );
+        }
+        if ( tag == QLatin1String( "RegExpr" )
+             && attributes.value( QLatin1String( "dynamic" ) ) != QLatin1String( "true" )
+             && attributes.value( QLatin1String( "dynamic" ) ) != QLatin1String( "1" )
+             && !QRegularExpression( attributes.value( QLatin1String( "String" ) ).toString() ).isValid() )
+            return false;
+        stack.push_back( tag );
+    }
+    if ( xml.hasError() || !rootSeen || contexts.isEmpty() || styles.isEmpty() )
+        return false;
+    for (const auto& list : usedKeywordLists) {
+        if (!keywordLists.contains(list)) return false;
+    }
+    for ( const auto& style : usedStyles ) {
+        if ( !styles.contains( style ) )
+            return false;
+    }
+    for ( auto context : contextReferences ) {
+        // Accept includes from installed/bundled rules, but reject missing
+        // dependencies before replacing the user's working resource.
+        const auto separator = context.indexOf( QLatin1String( "##" ) );
+        if ( separator >= 0 ) {
+            const auto dependency = context.mid( separator + 2 );
+            if ( dependency != definitionName
+                 && !repository().definitionForName( dependency ).isValid() )
+                return false;
+            if ( dependency != definitionName )
+                continue;
+            context = context.left( separator );
+        }
+        while ( context.startsWith( QLatin1String( "#pop" ) ) )
+            context.remove( 0, 4 );
+        if ( context.startsWith( QLatin1Char( '!' ) ) )
+            context.remove( 0, 1 );
+        if ( !context.isEmpty() && context != QLatin1String( "#stay" ) && !contexts.contains( context ) )
+            return false;
+    }
+    return true;
 }
 struct StoredSpan {
     int offset;
@@ -115,10 +319,11 @@ class CodeSyntax::Private {
 public:
     ReadLine readLine;
     LineCount lineCount;
-    KSyntaxHighlighting::Repository repository;
     Lexer lexer;
     QString fileName;
     QString language = QStringLiteral( "auto" );
+    QString lightTheme, darkTheme;
+    bool detectionPending = true;
     QTimer timer;
     // Cost includes a minimum per line, bounding both entries and format bytes.
     QCache<quint64, StoredSpans> cache{ 4 * 1024 * 1024 };
@@ -135,9 +340,16 @@ CodeSyntax::CodeSyntax( ReadLine readLine, LineCount lineCount, QObject* parent 
 {
     d->readLine = std::move( readLine );
     d->lineCount = std::move( lineCount );
-    d->lexer.light = d->repository.defaultTheme( KSyntaxHighlighting::Repository::LightTheme );
-    d->lexer.dark = d->repository.defaultTheme( KSyntaxHighlighting::Repository::DarkTheme );
-    d->lexer.setTheme( d->lexer.light );
+    auto& repo = repository();
+    updateThemes();
+    connect( &repo, &KSyntaxHighlighting::Repository::aboutToReload, this, [ this ] {
+        d->lexer.setDefinition( {} );
+        invalidate();
+    } );
+    connect( &repo, &KSyntaxHighlighting::Repository::reloaded, this, [ this ] {
+        updateThemes();
+        chooseDefinition();
+    } );
     d->timer.setSingleShot( true );
     connect( &d->timer, &QTimer::timeout, this, &CodeSyntax::processBatch );
     invalidate();
@@ -169,21 +381,103 @@ void CodeSyntax::setFileName( const QString& fileName )
 QVector<CodeSyntax::LanguageEntry> CodeSyntax::availableLanguages()
 {
     QVector<LanguageEntry> entries;
-    entries.reserve( std::size( kLanguages ) );
-    for ( const auto& spec : kLanguages ) {
-        QString display = QString::fromLatin1( spec.definition );
-        if ( display == QLatin1String( "INI Files" ) ) display = tr( "INI Files" );
-        else if ( display == QLatin1String( "Log File (advanced)" ) ) display = tr( "Log File (advanced)" );
-        else if ( display == QLatin1String( "Diff" ) ) display = tr( "Diff" );
-        entries.push_back( { QString::fromLatin1( spec.key ), display } );
+    for ( const auto& definition : repository().definitions() ) {
+        if ( !definition.isValid() || definition.isHidden() )
+            continue;
+        QString display = definition.translatedName();
+        if ( definition.name() == QLatin1String( "INI Files" ) ) display = tr( "INI Files" );
+        else if ( definition.name() == QLatin1String( "Log File (advanced)" ) ) display = tr( "Log File (advanced)" );
+        else if ( definition.name() == QLatin1String( "Diff" ) ) display = tr( "Diff" );
+        entries.push_back( { keyForDefinition( definition.name() ), display,
+                             definition.translatedSection(), definition.extensions() } );
     }
     return entries;
 }
+QVector<CodeSyntax::ThemeEntry> CodeSyntax::availableThemes()
+{
+    QVector<ThemeEntry> result;
+    for ( const auto& theme : repository().themes() ) {
+        if ( theme.isValid() )
+            result.push_back( { theme.name(),
+                QColor( theme.editorColor( KSyntaxHighlighting::Theme::BackgroundColor ) ).lightness() < 128 } );
+    }
+    return result;
+}
+QString CodeSyntax::resourceDirectory()
+{
+    const auto root = StorageContext::isInstalled() ? StorageContext::current().dataRoot()
+        : QStandardPaths::writableLocation( QStandardPaths::AppDataLocation );
+    return QDir( root ).filePath( QStringLiteral( "syntax-highlighting" ) );
+}
+void CodeSyntax::reloadDefinitions()
+{
+    repository().reload();
+}
+bool CodeSyntax::importResource( const QString& filePath, bool theme, QString* error )
+{
+    if ( error )
+        error->clear();
+    const auto fail = [ error ]( const QString& message ) {
+        if ( error )
+            *error = message;
+        return false;
+    };
+    const auto info = QFileInfo( filePath );
+    if ( info.suffix().compare( theme ? QLatin1String( "theme" ) : QLatin1String( "xml" ), Qt::CaseInsensitive ) != 0 )
+        return fail( tr( "Choose an XML syntax definition or a .theme file." ) );
+    QFile source( filePath );
+    if ( !source.open( QIODevice::ReadOnly ) )
+        return fail( source.errorString() );
+    // Resources are small configuration files, not arbitrary document input.
+    constexpr qint64 MaxResourceSize = 4 * 1024 * 1024;
+    const auto bytes = source.read( MaxResourceSize + 1 );
+    if ( bytes.size() > MaxResourceSize )
+        return fail( tr( "Syntax resources must be smaller than 4 MiB." ) );
+    if ( source.error() != QFileDevice::NoError )
+        return fail( source.errorString() );
+    if ( theme ? !validTheme( bytes ) : !validDefinition( bytes ) )
+        return fail( theme ? tr( "The theme file is invalid or incomplete." )
+                           : tr( "The syntax definition is invalid or incomplete." ) );
+    const auto directory = QDir( resourceDirectory() ).filePath(
+        theme ? QStringLiteral( "themes" ) : QStringLiteral( "syntax" ) );
+    if ( !QDir().mkpath( directory ) )
+        return fail( tr( "Cannot create syntax resource directory: %1" ).arg( directory ) );
+    // Normalize the suffix because the repository scans lowercase *.xml/*.theme.
+    const auto name = info.completeBaseName() + ( theme ? QStringLiteral( ".theme" ) : QStringLiteral( ".xml" ) );
+    QSaveFile destination( QDir( directory ).filePath( name ) );
+    if ( !destination.open( QIODevice::WriteOnly ) )
+        return fail( destination.errorString() );
+    if ( destination.write( bytes ) != bytes.size() || !destination.commit() )
+        return fail( destination.errorString() );
+    reloadDefinitions();
+    return true;
+}
+void CodeSyntax::setThemes( const QString& light, const QString& dark )
+{
+    if ( d->lightTheme == light && d->darkTheme == dark )
+        return;
+    d->lightTheme = light;
+    d->darkTheme = dark;
+    updateThemes();
+    invalidate();
+}
+void CodeSyntax::updateThemes()
+{
+    auto& repo = repository();
+    d->lexer.light = repo.theme( d->lightTheme );
+    d->lexer.dark = repo.theme( d->darkTheme );
+    if ( !d->lexer.light.isValid() )
+        d->lexer.light = repo.defaultTheme( KSyntaxHighlighting::Repository::LightTheme );
+    if ( !d->lexer.dark.isValid() )
+        d->lexer.dark = repo.defaultTheme( KSyntaxHighlighting::Repository::DarkTheme );
+    d->lexer.setTheme( d->lexer.light );
+}
 void CodeSyntax::setLanguage( const QString& language )
 {
+    const auto definition = definitionForLanguage( language );
     const bool known = language == QLatin1String( "auto" )
                        || language == QLatin1String( "plain" )
-                       || definitionForKey( language ) != nullptr;
+                       || ( definition.isValid() && !definition.isHidden() );
     const QString normalized = known ? language : QStringLiteral( "auto" );
     if ( d->language == normalized )
         return;
@@ -192,17 +486,50 @@ void CodeSyntax::setLanguage( const QString& language )
 }
 void CodeSyntax::chooseDefinition()
 {
-    auto language = d->language;
-    if ( language == QLatin1String( "auto" ) ) {
-        language = keyForSuffix( d->fileName );
+    auto& repo = repository();
+    KSyntaxHighlighting::Definition definition;
+    bool retryDetection = false;
+    if ( d->language == QLatin1String( "auto" ) ) {
+        const bool genericLog = isGenericLog( d->fileName );
+        definition = genericLog ? repo.definitionForName( QStringLiteral( "Log File (advanced)" ) )
+                                : repo.definitionForFileName( d->fileName );
+        const auto originalSuffix = QFileInfo(d->fileName).suffix();
+        const auto suffix = originalSuffix.toLower();
+        // Preserve the previous case-insensitive extension support without
+        // overriding exact distinctions such as .C (C++) versus .c (C).
+        if (!definition.isValid() && originalSuffix != suffix) {
+            auto normalized = d->fileName;
+            normalized.chop(originalSuffix.size());
+            normalized += suffix;
+            definition = repo.definitionForFileName(normalized);
+        }
+        // The repository prefers permissive JSONC for *.json. Keep the existing
+        // strict JSON behavior; *.jsonc still follows the repository's mapping.
+        if ( suffix == QLatin1String( "json" ) )
+            definition = repo.definitionForName( QStringLiteral( "JSON" ) );
+        if ( genericLog || suffix == QLatin1String( "txt" ) || !definition.isValid() ) {
+            const auto count = std::min<quint64>( d->lineCount(), 24 );
+            retryDetection = count == 0;
+            int sampled = 0;
+            for ( quint64 i = 0; i < count && sampled < 16 * 1024; ++i ) {
+                const auto line = d->readLine( i );
+                if ( !line )
+                    continue;
+                const auto prefix = line->left( std::min( 1024, 16 * 1024 - sampled ) );
+                sampled += static_cast<int>( prefix.size() );
+                if ( looksLikeLogcat( prefix ) ) {
+                    definition = repo.definitionForName( QStringLiteral( "Logcat" ) );
+                    break;
+                }
+            }
+        }
     }
-    if ( language == QLatin1String( "plain" ) )
-        language.clear();
-    QString name;
-    if ( const auto* definition = definitionForKey( language ) )
-        name = QString::fromLatin1( definition );
-    d->lexer.setDefinition( d->repository.definitionForName( name ) );
+    else if ( d->language != QLatin1String( "plain" ) ) {
+        definition = definitionForLanguage( d->language );
+    }
+    d->lexer.setDefinition( definition );
     invalidate();
+    d->detectionPending = retryDetection;
 }
 void CodeSyntax::invalidate()
 {
@@ -214,11 +541,14 @@ void CodeSyntax::invalidate()
     d->checkpoints.emplace( 0, d->state );
     d->nextLine = 0;
     d->plainFrom = NoPlainTextBoundary;
+    d->detectionPending = d->language == QLatin1String( "auto" );
     Q_EMIT changed();
 }
 QVector<CodeSyntax::Span> CodeSyntax::formats( quint64 line, bool dark )
 {
     QVector<Span> result;
+    if ( d->detectionPending && d->lineCount() > 0 )
+        chooseDefinition();
     if ( !d->lexer.definition().isValid() || line >= d->lineCount() || line >= d->plainFrom )
         return result;
     if ( const auto* cached = d->cache.object( line ) ) {
@@ -258,12 +588,26 @@ void CodeSyntax::processBatch()
         }
         const auto text = d->readLine( d->nextLine );
         if ( !text || text->size() > MaxLineLength ) {
-            // Skipping a line could lose a comment/raw string opener. Keep all
-            // subsequent lines plain instead of propagating an invented state.
-            d->plainFrom = d->nextLine;
-            d->pending.clear();
-            visibleChanged = true;
-            break;
+            // Only built-in generic log definitions are independent records.
+            // Source code and Logcat's long format can carry multiline state:
+            // after an unreadable line, never invent their continuation state.
+            const auto name = d->lexer.definition().name();
+            const bool independentLog = d->lexer.definition().filePath().startsWith( QLatin1Char( ':' ) )
+                && ( name == QLatin1String( "Log File (advanced)" )
+                     || name == QLatin1String( "Log File (simplified)" ) );
+            if ( !independentLog ) {
+                d->plainFrom = d->nextLine;
+                d->pending.clear();
+                visibleChanged = true;
+                break;
+            }
+            d->state = {};
+            if ( d->pending.erase( d->nextLine ) != 0 ) {
+                d->cache.insert( d->nextLine, new StoredSpans, 1024 );
+                visibleChanged = true;
+            }
+            ++d->nextLine;
+            continue;
         }
         d->lexer.spans.clear();
         d->lexer.overflow = false;

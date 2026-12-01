@@ -1,11 +1,160 @@
 #include "codesyntax.h"
+#include "storagecontext.h"
+#include <QDir>
+#include <QFile>
+#include <QTemporaryDir>
+#include <algorithm>
 #include <QSignalSpy>
 #include <QTimer>
 #include <QtTest>
 
 class SyntaxHighlightTest : public QObject {
     Q_OBJECT
+    QTemporaryDir dataDirectory;
+    static bool writeFile( const QString& path, const QByteArray& data )
+    {
+        QFile file( path );
+        return file.open( QIODevice::WriteOnly ) && file.write( data ) == data.size();
+    }
 private Q_SLOTS:
+    void initTestCase()
+    {
+        QVERIFY( dataDirectory.isValid() );
+        QVERIFY( StorageContext::install( { StorageMode::CustomDirectory, dataDirectory.path(), {}, false } ) );
+    }
+    void customResourcesRefreshAndInvalidImportKeepsValidFile()
+    {
+        QTemporaryDir source;
+        QVERIFY( source.isValid() );
+        const auto path = source.filePath( "example.xml" );
+        const QByteArray xml = R"(<?xml version="1.0"?><language name="Test Custom" section="Other" version="1" kateversion="5.0" extensions="*.zzcustom"><highlighting><contexts><context name="Normal" attribute="Normal" lineEndContext="#stay"><StringDetect String="MARKER" attribute="Special"/></context></contexts><itemDatas><itemData name="Normal" defStyleNum="dsNormal"/><itemData name="Special" defStyleNum="dsKeyword" color="#123456"/></itemDatas></highlighting></language>)";
+        CodeSyntax first( []( quint64 ) { return QString( "MARKER" ); }, [] { return quint64{ 1 }; } );
+        CodeSyntax second( []( quint64 ) { return QString( "MARKER" ); }, [] { return quint64{ 1 }; } );
+        first.setFileName( "a.zzcustom" );
+        second.setFileName( "b.zzcustom" );
+        QVERIFY( first.definitionName().isEmpty() );
+        QVERIFY( writeFile( path, xml ) );
+        QString error;
+        QVERIFY2( CodeSyntax::importResource( path, false, &error ), qPrintable( error ) );
+        QCOMPARE( first.definitionName(), QString( "Test Custom" ) );
+        QCOMPARE( second.definitionName(), QString( "Test Custom" ) );
+        QTRY_VERIFY( !first.formats( 0, false ).isEmpty() );
+        QTRY_VERIFY( !second.formats( 0, false ).isEmpty() );
+        QCOMPARE( first.formats( 0, false ).front().color, QColor( "#123456" ) );
+        QVERIFY( writeFile( path, QByteArray( "<language name=" ) ) );
+        QVERIFY( !CodeSyntax::importResource( path, false, &error ) );
+        QVERIFY( !error.isEmpty() );
+        auto invalidRule = xml;
+        invalidRule.replace( "StringDetect", "NotASyntaxRule" );
+        QVERIFY( writeFile( path, invalidRule ) );
+        QVERIFY( !CodeSyntax::importResource( path, false, &error ) );
+        auto missingDependency = xml;
+        missingDependency.replace( "StringDetect String=\"MARKER\"", "IncludeRules context=\"##Missing Test Dependency\"" );
+        QVERIFY( writeFile( path, missingDependency ) );
+        QVERIFY( !CodeSyntax::importResource( path, false, &error ) );
+        QFile installed( CodeSyntax::resourceDirectory() + "/syntax/example.xml" );
+        QVERIFY( installed.open( QIODevice::ReadOnly ) );
+        QCOMPARE( installed.readAll(), xml );
+        QVERIFY( writeFile( path, "<language name='Test Custom'/>" ) );
+        QVERIFY( !CodeSyntax::importResource( path, false, &error ) );
+        auto updated = xml;
+        updated.replace( "#123456", "#654321" );
+        // lineEndContext is optional in KSyntaxHighlighting; its default is #stay.
+        updated.replace( " lineEndContext=\"#stay\"", "" );
+        QVERIFY( writeFile( path, updated ) );
+        QVERIFY2( CodeSyntax::importResource( path, false, &error ), qPrintable( error ) );
+        QTRY_VERIFY( !first.formats( 0, false ).isEmpty() );
+        QTRY_VERIFY( !second.formats( 0, false ).isEmpty() );
+        QCOMPARE( first.formats( 0, false ).front().color, QColor( "#654321" ) );
+        QCOMPARE( second.formats( 0, false ).front().color, QColor( "#654321" ) );
+        const auto languages = CodeSyntax::availableLanguages();
+        const auto found = std::find_if( languages.begin(), languages.end(), []( const auto& entry ) { return entry.display == "Test Custom"; } );
+        QVERIFY( found != languages.end() );
+        QCOMPARE( found->section, QString( "Other" ) );
+        QVERIFY( found->extensions.contains( "*.zzcustom" ) );
+        first.setLanguage( found->key );
+        QCOMPARE( first.definitionName(), QString( "Test Custom" ) );
+    }
+    void invalidDefinitionsKeepInstalledFile_data()
+    {
+        QTest::addColumn<QByteArray>("from");
+        QTest::addColumn<QByteArray>("to");
+        QTest::newRow("missing-engine-version") << QByteArray("kateversion=\"5.0\"") << QByteArray{};
+        QTest::newRow("future-engine-version") << QByteArray("kateversion=\"5.0\"") << QByteArray("kateversion=\"999.0\"");
+        QTest::newRow("missing-rule-pattern") << QByteArray(" String=\"MARKER\"") << QByteArray{};
+        QTest::newRow("missing-keyword-list") << QByteArray("StringDetect") << QByteArray("keyword");
+    }
+    void invalidDefinitionsKeepInstalledFile()
+    {
+        QFETCH(QByteArray, from);
+        QFETCH(QByteArray, to);
+        QTemporaryDir source;
+        const auto path = source.filePath("validation.xml");
+        const QByteArray xml = R"(<?xml version="1.0"?><language name="Test Validation" section="Other" version="1" kateversion="5.0" extensions="*.zzvalidation"><highlighting><contexts><context name="Normal" attribute="Normal" lineEndContext="#stay"><StringDetect String="MARKER" attribute="Special"/></context></contexts><itemDatas><itemData name="Normal" defStyleNum="dsNormal"/><itemData name="Special" defStyleNum="dsKeyword" color="#123456"/></itemDatas></highlighting></language>)";
+        QVERIFY(writeFile(path, xml));
+        QString error;
+        QVERIFY2(CodeSyntax::importResource(path, false, &error), qPrintable(error));
+        auto broken = xml;
+        broken.replace(from, to);
+        QVERIFY(writeFile(path, broken));
+        QVERIFY(!CodeSyntax::importResource(path, false, &error));
+        QVERIFY(!error.isEmpty());
+        QFile installed(CodeSyntax::resourceDirectory() + "/syntax/validation.xml");
+        QVERIFY(installed.open(QIODevice::ReadOnly));
+        QCOMPARE(installed.readAll(), xml);
+        CodeSyntax syntax([](quint64) { return QString("MARKER"); }, [] { return quint64{1}; });
+        syntax.setFileName("example.zzvalidation");
+        QTRY_VERIFY(!syntax.formats(0, false).isEmpty());
+        QCOMPARE(syntax.formats(0, false).front().color, QColor("#123456"));
+    }
+    void themeNamedColorsCannotOverwriteValidTheme()
+    {
+        QTemporaryDir source;
+        const auto path = source.filePath("validation.theme");
+        const QByteArray theme = R"({"metadata":{"name":"Validation Theme","revision":1},"text-styles":{"Normal":{"text-color":"#eeeeee"}},"editor-colors":{"BackgroundColor":"#202020"}})";
+        QVERIFY(writeFile(path, theme));
+        QString error;
+        QVERIFY2(CodeSyntax::importResource(path, true, &error), qPrintable(error));
+        auto broken = theme;
+        broken.replace("#eeeeee", "white");
+        QVERIFY(writeFile(path, broken));
+        QVERIFY(!CodeSyntax::importResource(path, true, &error));
+        QFile installed(CodeSyntax::resourceDirectory() + "/themes/validation.theme");
+        QVERIFY(installed.open(QIODevice::ReadOnly));
+        QCOMPARE(installed.readAll(), theme);
+    }
+    void customThemesApplyIndependentlyAndRejectInvalidData()
+    {
+        QTemporaryDir source;
+        const auto path = source.filePath( "example.theme" );
+        const QByteArray theme = R"({"metadata":{"name":"Test Night","revision":1},"text-styles":{"Normal":{"text-color":"#eeeeee"},"DataType":{"text-color":"#102030"}},"editor-colors":{"BackgroundColor":"#111111"}})";
+        QVERIFY( writeFile( path, theme ) );
+        QString error;
+        QVERIFY2( CodeSyntax::importResource( path, true, &error ), qPrintable( error ) );
+        const auto themes = CodeSyntax::availableThemes();
+        const auto found = std::find_if( themes.begin(), themes.end(), []( const auto& entry ) { return entry.name == "Test Night"; } );
+        QVERIFY( found != themes.end() );
+        QVERIFY( found->dark );
+        CodeSyntax syntax( []( quint64 ) { return QString( "int value = 42;" ); }, [] { return quint64{ 1 }; } );
+        syntax.setLanguage( "cpp" );
+        QTRY_VERIFY( !syntax.formats( 0, false ).isEmpty() );
+        const auto originalLight = syntax.formats( 0, false ).front().color;
+        syntax.setThemes( {}, "Test Night" );
+        QTRY_VERIFY( !syntax.formats( 0, true ).isEmpty() );
+        QCOMPARE( syntax.formats( 0, true ).front().color, QColor( "#102030" ) );
+        QCOMPARE( syntax.formats( 0, false ).front().color, originalLight );
+        syntax.setThemes( "Test Night", "missing theme" );
+        QTRY_VERIFY( !syntax.formats( 0, false ).isEmpty() );
+        QCOMPARE( syntax.formats( 0, false ).front().color, QColor( "#102030" ) );
+        QVERIFY( syntax.formats( 0, true ).front().color != QColor( "#102030" ) );
+        QVERIFY( writeFile( path, "{\"metadata\":{\"name\":\"Test Night\"}}" ) );
+        QVERIFY( !CodeSyntax::importResource( path, true, &error ) );
+        QVERIFY( !error.isEmpty() );
+        QFile installed( CodeSyntax::resourceDirectory() + "/themes/example.theme" );
+        QVERIFY( installed.open( QIODevice::ReadOnly ) );
+        QCOMPARE( installed.readAll(), theme );
+    }
+
     void detection()
     {
         CodeSyntax syntax( []( quint64 ) { return QString{}; }, [] { return quint64{ 0 }; } );
@@ -29,6 +178,75 @@ private Q_SLOTS:
         QCOMPARE( syntax.definitionName(), QString( "C++" ) );
         syntax.setLanguage( "plain" );
         QVERIFY( syntax.definitionName().isEmpty() );
+    }
+    void caseInsensitiveExtensionCompatibility_data()
+    {
+        QTest::addColumn<QString>("fileName");
+        QTest::addColumn<QString>("definition");
+        QTest::newRow("xml") << QString("FILE.XML") << QString("XML");
+        QTest::newRow("python") << QString("FILE.PY") << QString("Python");
+        QTest::newRow("cpp") << QString("FILE.CPP") << QString("C++");
+        QTest::newRow("uppercase-c") << QString("file.C") << QString("C++");
+    }
+    void caseInsensitiveExtensionCompatibility()
+    {
+        QFETCH(QString, fileName);
+        QFETCH(QString, definition);
+        CodeSyntax syntax([](quint64) { return QString{}; }, [] { return quint64{0}; });
+        syntax.setFileName(fileName);
+        QCOMPARE(syntax.definitionName(), definition);
+    }
+    void fullRepositoryDetection()
+    {
+        CodeSyntax syntax( []( quint64 ) { return QString{}; }, [] { return quint64{ 0 }; } );
+        syntax.setFileName( "widget.qml" );
+        QCOMPARE( syntax.definitionName(), QString( "QML" ) );
+        const auto languages = CodeSyntax::availableLanguages();
+        const auto qml = std::find_if( languages.begin(), languages.end(), []( const auto& entry ) {
+            return entry.display == QLatin1String( "QML" );
+        } );
+        QVERIFY( qml != languages.end() );
+        syntax.setLanguage( qml->key );
+        QCOMPARE( syntax.definitionName(), QString( "QML" ) );
+        syntax.setLanguage( "cpp" );
+        QCOMPARE( syntax.definitionName(), QString( "C++" ) );
+    }
+    void logcatDetectedAfterLoad()
+    {
+        QStringList lines;
+        CodeSyntax syntax( [ & ]( quint64 i ) { return lines.at( qsizetype( i ) ); },
+                           [ & ] { return quint64( lines.size() ); } );
+        syntax.setFileName( "device.log" );
+        QCOMPARE( syntax.definitionName(), QString( "Log File (advanced)" ) );
+        lines = { "--------- beginning of main", "12-01 10:22:33.123  123  456 I ActivityManager: Started" };
+        syntax.invalidate();
+        QTRY_VERIFY( !syntax.formats( 1, false ).isEmpty() );
+        QCOMPARE( syntax.definitionName(), QString( "Logcat" ) );
+        syntax.setFileName( "device.txt" );
+        QCOMPARE( syntax.definitionName(), QString( "Logcat" ) );
+        syntax.setLanguage( "log" );
+        QCOMPARE( syntax.definitionName(), QString( "Log File (advanced)" ) );
+    }
+    void moderateLongLinePreservesState()
+    {
+        QStringList lines{ QString( 20000, 'x' ) + "/*", "int comment;", "*/ int code;" };
+        CodeSyntax syntax( [ & ]( quint64 i ) { return lines.at( qsizetype( i ) ); },
+                           [ & ] { return quint64( lines.size() ); } );
+        syntax.setLanguage( "cpp" );
+        QTRY_VERIFY( !syntax.formats( 1, false ).isEmpty() );
+        QCOMPARE( syntax.formats( 1, false ).size(), 1 );
+        const auto comment = syntax.formats( 1, false ).front().color;
+        QTRY_VERIFY( !syntax.formats( 2, false ).isEmpty() );
+        QVERIFY( syntax.formats( 2, false ).back().color != comment );
+    }
+    void logRecoversAfterExtremeRecord()
+    {
+        QStringList lines{ QString( 300000, 'x' ), "2026-12-01 10:22:33 ERROR failed" };
+        CodeSyntax syntax( [ & ]( quint64 i ) { return lines.at( qsizetype( i ) ); },
+                           [ & ] { return quint64( lines.size() ); } );
+        syntax.setLanguage( "log" );
+        QTRY_VERIFY( !syntax.formats( 1, false ).isEmpty() );
+        QVERIFY( syntax.formats( 0, false ).isEmpty() );
     }
     void multilineAndInvalidation()
     {
@@ -65,9 +283,9 @@ private Q_SLOTS:
         syntax.invalidate();
         QTRY_VERIFY( syntax.formats( 0, false ).size() >= 4 );
     }
-    void longLineFallback()
+    void extremeLineFallback()
     {
-        QStringList lines{ QString( 20000, 'x' ) + "/*", "int mustRemainPlain;" };
+        QStringList lines{ QString( 300000, 'x' ) + "/*", "int mustRemainPlain;" };
         CodeSyntax syntax( [ & ]( quint64 i ) { return lines.at( qsizetype( i ) ); },
                            [ & ] { return quint64( lines.size() ); } );
         syntax.setLanguage( "cpp" );

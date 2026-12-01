@@ -350,6 +350,14 @@ void CrawlerWidget::doSetData( std::shared_ptr<LogData> logData,
             return text;
         },
         [data = logData_]() { return quint64(data->getNbLine().get()); }, this );
+    applySyntaxThemes();
+    connect(codeSyntax_, &CodeSyntax::changed, this, [this, previous = QString{}]() mutable {
+        const auto definition = codeSyntax_->definitionName();
+        if (definition != previous) {
+            previous = definition;
+            Q_EMIT syntaxDefinitionChanged();
+        }
+    });
 }
 
 void CrawlerWidget::setSyntaxFileName( const QString& fileName )
@@ -368,6 +376,30 @@ QString CrawlerWidget::syntaxDefinitionName() const
 {
     return codeSyntax_ ? codeSyntax_->definitionName() : QString{};
 }
+QStringList CrawlerWidget::syntaxPreview() const
+{
+    QStringList sample;
+    if (!logData_) return sample;
+    const auto count = std::min(logData_->getNbLine(), 32_lcount);
+    qint64 remaining = 64 * 1024;
+    for (auto index = 0_lnum; index.get() < count.get(); index += 1_lcount) {
+        const auto raw = logData_->getLinesRaw(index, 1_lcount, remaining);
+        if (raw.endOfLines.empty()) break;
+        remaining -= static_cast<qint64>(raw.buffer.size());
+        for (auto line : raw.decodeLines()) {
+            if (line.endsWith(QChar::CarriageReturn)) line.chop(1);
+            sample.append(line);
+        }
+    }
+    return sample;
+}
+
+void CrawlerWidget::applySyntaxThemes()
+{
+    const auto& config = Configuration::get();
+    if (codeSyntax_) codeSyntax_->setThemes(config.syntaxLightTheme(), config.syntaxDarkTheme());
+}
+
 QString CrawlerWidget::lineEndingText() const
 {
     switch ( logData_->lineEnding() ) {
@@ -702,6 +734,7 @@ void CrawlerWidget::applyConfiguration()
         logData_->setPrefilter( {} );
     }
 
+    applySyntaxThemes();
     if (codeSyntax_) codeSyntax_->invalidate();
     const bool lineNumbersVisible = config.lineNumbersVisible();
     logMainView_->setLineNumbersVisible( lineNumbersVisible );
@@ -810,6 +843,7 @@ void CrawlerWidget::loadingFinishedHandler( LoadingStatus status )
 
 void CrawlerWidget::fileChangedHandler( MonitoredFileStatus status )
 {
+    applySyntaxThemes();
     if (codeSyntax_) codeSyntax_->invalidate();
     // Handle the case where the file has been truncated
     if ( status == MonitoredFileStatus::Truncated ) {
@@ -1653,6 +1687,7 @@ void CrawlerWidget::updateEncoding()
     logData_->interruptLoading();
 
     logData_->setDisplayEncoding( textCodec->name().constData() );
+    applySyntaxThemes();
     if (codeSyntax_) codeSyntax_->invalidate();
     logMainView_->forceRefresh();
     logFilteredData_->setDisplayEncoding( textCodec->name().constData() );

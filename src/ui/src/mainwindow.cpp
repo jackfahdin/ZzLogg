@@ -88,6 +88,8 @@
 
 #include "clipboard.h"
 #include "codesyntax.h"
+#include "syntaxhighlightingdialog.h"
+#include <QPointer>
 #include "crawlerwidget.h"
 #include "decompressor.h"
 #include "dispatch_to.h"
@@ -200,6 +202,9 @@ MainWindow::MainWindow(WindowSession session, const UiThemeContext* context)
     signalMux_.connect( SIGNAL( languageDisplayChanged() ), this,
                         SLOT( retranslateStatusUi() ) );
 
+    signalMux_.connect( SIGNAL( syntaxDefinitionChanged() ), this,
+                        SLOT( retranslateStatusUi() ) );
+
     connect( &workspace_, &TabbedCrawlerWidget::tabCloseRequested, this,
              [ this ]( int index ) { this->closeTab( index, ActionInitiator::User ); } );
     connect( &workspace_, &DocumentWorkspace::currentDocumentChanged, this,
@@ -289,10 +294,13 @@ void MainWindow::reTranslateUI()
     editMenu->setTitle( transMenu( menu::editTitle ) );
     viewMenu->setTitle( transMenu( menu::viewTitle ) );
     syntaxMenu->setTitle(tr("Syntax highlighting"));
+    const auto syntaxLanguages = CodeSyntax::availableLanguages();
     for (auto* action : syntaxMenu->actions()) {
+        if (action->objectName() == QLatin1String("configureSyntaxHighlightingAction"))
+            action->setText(tr("More syntaxes and themes…"));
         if (action->data().toString() == QLatin1String("auto")) action->setText(tr("Automatic"));
         if (action->data().toString() == QLatin1String("plain")) action->setText(tr("Plain text"));
-        for (const auto& entry : CodeSyntax::availableLanguages()) {
+        for (const auto& entry : syntaxLanguages) {
             if (action->data().toString() == entry.key) action->setText(entry.display);
         }
     }
@@ -1081,6 +1089,37 @@ void MainWindow::options()
     dialog.exec();
 
     signalMux_.disconnect( &dialog, SIGNAL( optionsChanged() ), SLOT( applyConfiguration() ) );
+}
+
+void MainWindow::configureSyntaxHighlighting()
+{
+    auto* crawler = currentCrawlerWidget();
+    if (!crawler) return;
+    if (auto* existing = findChild<SyntaxHighlightingDialog*>()) {
+        if (existing->isVisible()) {
+            existing->raise();
+            existing->activateWindow();
+            return;
+        }
+        delete existing;
+    }
+    auto* dialog = new SyntaxHighlightingDialog(crawler->syntaxLanguage(),
+        session_.getFilename(crawler), crawler->syntaxPreview(), this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    connect(dialog, &QDialog::accepted, this, [this, dialog, target = QPointer<CrawlerWidget>(crawler)] {
+        auto& config = Configuration::get();
+        config.setSyntaxLightTheme(dialog->lightTheme());
+        config.setSyntaxDarkTheme(dialog->darkTheme());
+        config.save();
+        if (target) target->setSyntaxLanguage(dialog->selectedLanguage());
+        // Theme preferences are global, including background tabs and other windows.
+        for (auto* widget : QApplication::allWidgets()) {
+            if (auto* document = qobject_cast<CrawlerWidget*>(widget))
+                document->applySyntaxThemes();
+        }
+        updateSyntaxLanguageIndicator();
+    });
+    dialog->open();
 }
 
 void MainWindow::about()

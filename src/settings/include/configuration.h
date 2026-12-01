@@ -324,6 +324,11 @@ class Configuration final : public Persistable<Configuration> {
         uiAccentColor_.setAlpha( 255 );
     }
 
+    QString syntaxLightTheme() const { return syntaxLightTheme_; }
+    QString syntaxDarkTheme() const { return syntaxDarkTheme_; }
+    void setSyntaxLightTheme( const QString& name ) { syntaxLightTheme_ = name; }
+    void setSyntaxDarkTheme( const QString& name ) { syntaxDarkTheme_ = name; }
+
     bool enableLogging() const
     {
         return enableLogging_;
@@ -584,6 +589,8 @@ class Configuration final : public Persistable<Configuration> {
     bool lineNumbersVisible_ = true;
     bool minimizeToTray_ = false;
     QString style_;
+    QString syntaxLightTheme_;
+    QString syntaxDarkTheme_;
     UiThemeMode uiThemeMode_ = UiThemeMode::System;
     QColor uiAccentColor_{ QStringLiteral( "#0067c0" ) };
 

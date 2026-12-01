@@ -34,6 +34,20 @@ class ThemeConfigurationTest final : public QObject {
         QCOMPARE( output.value( "view.accentColor" ).toString(), expected );
     }
 
+    void persistsIndependentSyntaxThemes()
+    {
+        QTemporaryDir dir;
+        QSettings input(dir.filePath("input.ini"), QSettings::IniFormat);
+        input.setValue("syntax.lightTheme", "Breeze Light");
+        input.setValue("syntax.darkTheme", "Dracula");
+        Configuration config;
+        config.retrieveFromStorage(input);
+        QSettings output(dir.filePath("output.ini"), QSettings::IniFormat);
+        config.saveToStorage(output);
+        QCOMPARE(output.value("syntax.lightTheme").toString(), QString("Breeze Light"));
+        QCOMPARE(output.value("syntax.darkTheme").toString(), QString("Dracula"));
+    }
+
     void readsAndWritesStableValues()
     {
         QTemporaryDir dir;
