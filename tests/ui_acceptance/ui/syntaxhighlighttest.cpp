@@ -55,6 +55,9 @@ private Q_SLOTS:
         QFile installed( CodeSyntax::resourceDirectory() + "/syntax/example.xml" );
         QVERIFY( installed.open( QIODevice::ReadOnly ) );
         QCOMPARE( installed.readAll(), xml );
+        // QFile on Windows does not share deletion: close the verification
+        // handle before QSaveFile atomically replaces this resource below.
+        installed.close();
         QVERIFY( writeFile( path, "<language name='Test Custom'/>" ) );
         QVERIFY( !CodeSyntax::importResource( path, false, &error ) );
         auto updated = xml;

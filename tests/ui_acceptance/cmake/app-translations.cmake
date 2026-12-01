@@ -28,7 +28,8 @@ set_target_properties(zzlogg_application_translation_test PROPERTIES
 target_compile_definitions(zzlogg_application_translation_test PRIVATE
   ZZLOGG_UI_CAPTURE_DIR="${CMAKE_CURRENT_BINARY_DIR}/ui-captures")
 add_test(NAME zzlogg_ui.application_translation
-  COMMAND zzlogg_application_translation_test -platform offscreen)
+  COMMAND zzlogg_application_translation_test -platform offscreen
+    -o "${CMAKE_CURRENT_BINARY_DIR}/application-translation-$<CONFIG>.txt,txt" -o "-,txt")
 add_test(NAME zzlogg_ui.application_translation_contract
   COMMAND "${CMAKE_COMMAND}"
     "-DSOURCE_ROOT=${PROJECT_SOURCE_DIR}"

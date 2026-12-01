@@ -9,6 +9,9 @@ runs:
       run: |
         cd $KLOGG_BUILD_ROOT
         if [ "$RUNNER_OS" = "Windows" ]; then
+          # GUI-subsystem Qt tests otherwise send assertions to OutputDebugString,
+          # leaving CTest logs empty on hosted Windows runners.
+          export QT_FORCE_STDERR_LOGGING=1
           # The excluded four fail on hosted runners for reasons unrelated to the
           # code under test; see docs/development/CI_KNOWN_FAILURES.md.
           ctest --verbose -E '^(klogg_itests|zzlogg_ui\.storage_migrator|zzlogg_ui\.windows_installer_contract|zzlogg_ui\.storage_application_smoke|zzlogg_ui\.windows_local_runtime_contract)$'
@@ -24,7 +27,7 @@ runs:
       shell: pwsh
       run: |
         $root = Join-Path $env:GITHUB_WORKSPACE $env:KLOGG_BUILD_ROOT
-        Get-ChildItem (Join-Path $root 'tests/ui_acceptance') -Filter 'text-cache-*.txt' -ErrorAction SilentlyContinue | ForEach-Object {
+        Get-ChildItem (Join-Path $root 'tests/ui_acceptance') -Filter '*.txt' -ErrorAction SilentlyContinue | ForEach-Object {
           Write-Output "Test report: $($_.FullName)"
           Get-Content -LiteralPath $_.FullName
         }
