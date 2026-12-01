@@ -11,6 +11,7 @@
 #include <QApplication>
 #include <QDialogButtonBox>
 #include <QComboBox>
+#include <QCheckBox>
 #include <QDir>
 #include <QFile>
 #include <QLineEdit>
@@ -161,6 +162,21 @@ int runChildScenario( const QString& scenario, const QString& root )
                            : QDir{ root }.filePath( QStringLiteral( "target" ) ) );
     }
 
+    const bool originalBold = Configuration::get().useBoldFont();
+    Configuration::get().save();
+    auto* bold = dialog.findChild<QCheckBox*>("boldFontCheckBox");
+    bold->setChecked(!originalBold);
+    QSignalSpy changes(&dialog, &OptionsDialog::optionsChanged);
+    const auto unchangedAfterFailure = [&] {
+        return Configuration::get().useBoldFont() == originalBold
+            && Configuration::getSynced().useBoldFont() == originalBold && changes.isEmpty();
+    };
+    if ( scenario == QStringLiteral( "invalid-target" ) ) {
+        page->setLocation({StorageMode::CustomDirectory, "relative-path", {}, false});
+        closeMessageBoxesSoon();
+        buttons->button(QDialogButtonBox::Apply)->click();
+        return unchangedAfterFailure() ? 0 : fail("Invalid storage target saved other preferences");
+    }
     if ( scenario == QStringLiteral( "write-error" ) ) {
         if ( !QFile::remove( store.userLocatorPath() ) || !QDir{}.mkpath( store.userLocatorPath() ) ) {
             return fail( QStringLiteral( "failed to create isolated locator write failure" ) );
@@ -170,7 +186,7 @@ int runChildScenario( const QString& scenario, const QString& root )
         if ( dialog.result() == QDialog::Accepted || restartSpy.count() != 0 ) {
             return fail( QStringLiteral( "Preferences closed after locator write failure" ) );
         }
-        return 0;
+        return unchangedAfterFailure() ? 0 : fail("Locator failure saved other preferences");
     }
 
     if ( scenario == QStringLiteral( "managed-target" ) ) {
@@ -187,7 +203,7 @@ int runChildScenario( const QString& scenario, const QString& root )
              || ( resolution.state.has_value() && resolution.state->pending.has_value() ) ) {
             return fail( QStringLiteral( "non-empty managed target was scheduled for overwrite" ) );
         }
-        return 0;
+        return unchangedAfterFailure() ? 0 : fail("Managed target saved other preferences");
     }
 
     buttons->button( QDialogButtonBox::Apply )->click();
@@ -249,6 +265,7 @@ private Q_SLOTS:
                                      QStringLiteral( "equivalent" ),
                                      QStringLiteral( "same-root-mode" ),
                                      QStringLiteral( "managed-target" ),
+                                     QStringLiteral( "invalid-target" ),
                                      QStringLiteral( "write-error" ) };
         for ( const QString& scenario : scenarios ) {
             QTemporaryDir root;

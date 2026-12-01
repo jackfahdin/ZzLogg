@@ -136,6 +136,7 @@ class AbstractLogView : public QAbstractScrollArea, public SearchableWidgetInter
     void updateDisplaySize();
     // Return the line number of the top line of the view
     LineNumber getTopLine() const;
+    void setTopLine(LineNumber line);
     // Return the text of the current selection.
     QString getSelectedText() const;
     // True for partial selection

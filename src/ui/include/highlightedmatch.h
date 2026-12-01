@@ -132,9 +132,41 @@ public:
 
     void addMatches( const klogg::vector<HighlightedMatch>& patternMatches )
     {
-        for ( HighlightedMatch m : patternMatches ) {
-            addMatch( m );
+        // Regex matches and syntax spans normally arrive sorted and disjoint.
+        // Overlay those batches in one pass; nested capture groups retain the
+        // sequential path, where the last group wins.
+        const auto disjoint = [](const auto& ranges) {
+            for (size_t i = 0; i < ranges.size(); ++i) {
+                if (ranges[i].size() == 0_length
+                    || (i && ranges[i - 1].endColumn() >= ranges[i].startColumn())) return false;
+            }
+            return true;
+        };
+        if (!disjoint(patternMatches) || !disjoint(matches_)) {
+            for (const auto& match : patternMatches) addMatch(match);
+            return;
         }
+        klogg::vector<HighlightedMatch> result;
+        result.reserve(matches_.size() + patternMatches.size() * 2);
+        size_t old = 0;
+        for (const auto& match : patternMatches) {
+            while (old < matches_.size() && matches_[old].endColumn() < match.startColumn())
+                result.push_back(matches_[old++]);
+            if (old < matches_.size() && matches_[old].startColumn() < match.startColumn()) {
+                const auto& prior = matches_[old];
+                result.emplace_back(prior.startColumn(), match.startColumn() - prior.startColumn(),
+                                    prior.foreColor(), prior.backColor());
+            }
+            while (old < matches_.size() && matches_[old].endColumn() <= match.endColumn()) ++old;
+            if (old < matches_.size() && matches_[old].startColumn() <= match.endColumn()) {
+                const auto& prior = matches_[old];
+                matches_[old] = HighlightedMatch(match.endColumn() + 1_length,
+                    prior.endColumn() - match.endColumn(), prior.foreColor(), prior.backColor());
+            }
+            result.push_back(match);
+        }
+        result.insert(result.end(), matches_.begin() + static_cast<std::ptrdiff_t>(old), matches_.end());
+        matches_ = std::move(result);
     }
 
     void addMatch( HighlightedMatch newMatch )

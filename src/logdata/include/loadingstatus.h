@@ -32,7 +32,8 @@ enum class LoadingStatus {
 enum class MonitoredFileStatus { 
 	Unchanged, 
 	DataAdded, 
-	Truncated 
+	Truncated,
+    Interrupted
 };
 
 // Data status (whether new, not seen, data is available)

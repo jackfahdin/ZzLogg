@@ -544,6 +544,24 @@ void CodeSyntax::invalidate()
     d->detectionPending = d->language == QLatin1String( "auto" );
     Q_EMIT changed();
 }
+void CodeSyntax::invalidateFrom(quint64 firstChangedLine)
+{
+    if (firstChangedLine == 0 || (d->language == QLatin1String("auto") && firstChangedLine < 24)) {
+        invalidate();
+        return;
+    }
+    for (const auto line : d->cache.keys())
+        if (line >= firstChangedLine) d->cache.remove(line);
+    d->checkpoints.erase(d->checkpoints.upper_bound(firstChangedLine), d->checkpoints.end());
+    if (d->nextLine > firstChangedLine) {
+        const auto checkpoint = std::prev(d->checkpoints.upper_bound(firstChangedLine));
+        d->nextLine = checkpoint->first;
+        d->state = checkpoint->second;
+    }
+    if (d->plainFrom >= firstChangedLine) d->plainFrom = NoPlainTextBoundary;
+    if (!d->pending.empty() && !d->timer.isActive()) d->timer.start(1);
+    Q_EMIT changed();
+}
 QVector<CodeSyntax::Span> CodeSyntax::formats( quint64 line, bool dark )
 {
     QVector<Span> result;

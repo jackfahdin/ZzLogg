@@ -67,7 +67,9 @@ class Highlighter {
     Highlighter( const QString& pattern, bool ignoreCase, bool onlyMatch, const QColor& foreColor,
                  const QColor& backColor );
 
-    bool matchLine( const QString& line, klogg::vector<HighlightedMatch>& matches ) const;
+    enum class MatchScope { CaptureGroups, WholeMatch };
+    bool matchLine( const QString& line, klogg::vector<HighlightedMatch>& matches,
+                    MatchScope scope = MatchScope::CaptureGroups ) const;
 
     // Accessor functions
     QString pattern() const;

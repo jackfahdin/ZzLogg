@@ -123,7 +123,7 @@ class OptionsDialog : public QDialog, public Ui::OptionsDialog {
     void buildShortcutsTable(bool useDefaultsOnly);
 
     void updateDialogFromConfig();
-    bool scheduleStorageMigration();
+    bool scheduleStorageMigration(bool validateOnly = false);
 
     QColor mainSearchColor_;
     QColor qfSearchColor_;

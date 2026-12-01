@@ -9,6 +9,7 @@
 #include <ZzFluentUI/ZzColorPicker.h>
 
 #include "configuration.h"
+#include "highlighteredit.h"
 #include "optionsdialog.h"
 #include "recentfiles.h"
 #include "savedsearches.h"
@@ -18,6 +19,30 @@ class OptionsThemeTest final : public QObject {
     Q_OBJECT
 
   private Q_SLOTS:
+    void selectingHighlighterDoesNotEditIt()
+    {
+        Highlighter first("first", false, true, Qt::black, Qt::white);
+        first.setVariateColors(false);
+        first.setColorVariance(15);
+        Highlighter second("second", true, true, Qt::red, Qt::yellow);
+        second.setVariateColors(true);
+        second.setColorVariance(80);
+        second.setUseRegex(false);
+        HighlighterEdit editor(first);
+        editor.setHighlighter(first);
+        QSignalSpy changes(&editor, &HighlighterEdit::changed);
+        editor.setHighlighter(second);
+        QCOMPARE(editor.highlighter().colorVariance(), 80);
+        QCOMPARE(editor.highlighter().pattern(), QString("second"));
+        QVERIFY(editor.highlighter().ignoreCase());
+        QVERIFY(!editor.highlighter().useRegex());
+        QCOMPARE(changes.count(), 0);
+        editor.setHighlighter(first);
+        QCOMPARE(editor.highlighter().colorVariance(), 15);
+        QCOMPARE(changes.count(), 0);
+        editor.variateColorsCheckBox->click();
+        QCOMPARE(changes.count(), 1);
+    }
     void accentChangesOnlyWhenPreferencesAreApplied()
     {
         auto& config = Configuration::get();

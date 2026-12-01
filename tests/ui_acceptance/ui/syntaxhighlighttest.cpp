@@ -251,6 +251,36 @@ private Q_SLOTS:
         QTRY_VERIFY( !syntax.formats( 1, false ).isEmpty() );
         QVERIFY( syntax.formats( 0, false ).isEmpty() );
     }
+    void appendingPreservesStableSyntaxCheckpoints()
+    {
+        quint64 count = 100001, reads = 0;
+        CodeSyntax syntax([&](quint64) { ++reads; return QString("int value = 42;"); },
+                          [&] { return count; });
+        syntax.setLanguage("cpp");
+        QTRY_VERIFY_WITH_TIMEOUT(!syntax.formats(count - 1, false).isEmpty(), 10000);
+        reads = 0;
+        ++count;
+        syntax.invalidateFrom(count - 2);
+        QTRY_VERIFY_WITH_TIMEOUT(!syntax.formats(count - 1, false).isEmpty(), 10000);
+        QVERIFY2(reads < 1024, qPrintable(QString::number(reads)));
+    }
+    void appendingToPartialLineReplaysMultilineState()
+    {
+        QStringList lines{"/*", "comment", "*"};
+        CodeSyntax syntax([&](quint64 i) { return lines.at(qsizetype(i)); },
+                          [&] { return quint64(lines.size()); });
+        syntax.setLanguage("cpp");
+        QTRY_VERIFY(!syntax.formats(1, false).isEmpty());
+        const auto comment = syntax.formats(1, false).front().color;
+        QTRY_VERIFY(!syntax.formats(2, false).isEmpty());
+        lines[2] = "*/";
+        lines.append("int value = 42;");
+        syntax.invalidateFrom(2);
+        QTRY_VERIFY(!syntax.formats(3, false).isEmpty());
+        QVERIFY(syntax.formats(3, false).front().color != comment);
+        QTRY_VERIFY(!syntax.formats(1, false).isEmpty());
+        QCOMPARE(syntax.formats(1, false).front().color, comment);
+    }
     void multilineAndInvalidation()
     {
         QStringList lines{ "/* comment", "int inside = 1;", "*/ int outside = 2;" };

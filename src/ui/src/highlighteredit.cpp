@@ -19,6 +19,7 @@
 
 #include "highlighteredit.h"
 #include <QEvent>
+#include <QSignalBlocker>
 
 #include <QCheckBox>
 #include <QColorDialog>
@@ -56,6 +57,12 @@ HighlighterEdit::HighlighterEdit( Highlighter defaultHighlighter, QWidget* paren
 
 void HighlighterEdit::reset()
 {
+    const QSignalBlocker ignoreCaseBlocker(ignoreCaseCheckBox);
+    const QSignalBlocker onlyMatchBlocker(onlyMatchCheckBox);
+    const QSignalBlocker variateBlocker(variateColorsCheckBox);
+    const QSignalBlocker varianceBlocker(variationSpinBox);
+    const QSignalBlocker typeBlocker(patternTypeComboBox);
+
     patternEdit->clear();
     patternEdit->setEnabled( false );
     patternTypeComboBox->setEnabled( false );
@@ -80,6 +87,12 @@ void HighlighterEdit::reset()
 
 void HighlighterEdit::setHighlighter( Highlighter highlighter )
 {
+    const QSignalBlocker ignoreCaseBlocker(ignoreCaseCheckBox);
+    const QSignalBlocker onlyMatchBlocker(onlyMatchCheckBox);
+    const QSignalBlocker variateBlocker(variateColorsCheckBox);
+    const QSignalBlocker varianceBlocker(variationSpinBox);
+    const QSignalBlocker typeBlocker(patternTypeComboBox);
+
     highlighter_ = std::move( highlighter );
 
     patternEdit->setText( highlighter_.pattern() );
@@ -102,7 +115,7 @@ void HighlighterEdit::setHighlighter( Highlighter highlighter )
     variateColorsCheckBox->setEnabled( highlighter_.highlightOnlyMatch() );
     variationSpinBox->setEnabled( highlighter_.highlightOnlyMatch() );
 
-    if ( highlighter.useRegex() ) {
+    if ( highlighter_.useRegex() ) {
         patternTypeComboBox->setCurrentIndex( 0 );
     }
     else {

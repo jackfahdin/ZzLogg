@@ -34,6 +34,7 @@
 #include "test_utils.h"
 
 #include "logdata.h"
+#include "logdataworker.h"
 
 static const qint64 SL_NB_LINES = 500LL;
 static const qint64 VBL_NB_LINES = 50000LL;
@@ -270,4 +271,24 @@ SCENARIO( "Attaching log data to files", "[logdata]" )
             }
         }
     }
+}
+
+TEST_CASE("Cancelled change detection never reports added or truncated data", "[change-cancel]")
+{
+    QTemporaryFile file;
+    REQUIRE(file.open());
+    REQUIRE(file.write(QByteArray("original line\n").repeated(10000)) > 0);
+    file.flush();
+    auto index = std::make_shared<IndexingData>();
+    AtomicFlag cancelled;
+    FullIndexOperation initial(file.fileName(), index, cancelled);
+    REQUIRE(std::get<bool>(initial.run()));
+    const auto originalLines = IndexingData::ConstAccessor(index.get()).getNbLines();
+    REQUIRE(file.write("added line\n") > 0);
+    file.flush();
+    cancelled.set();
+    CheckFileChangesOperation check(file.fileName(), index, cancelled);
+    const auto status = std::get<MonitoredFileStatus>(check.run());
+    REQUIRE(status == MonitoredFileStatus::Interrupted);
+    REQUIRE(IndexingData::ConstAccessor(index.get()).getNbLines() == originalLines);
 }

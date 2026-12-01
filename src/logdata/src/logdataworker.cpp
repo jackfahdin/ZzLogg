@@ -882,6 +882,7 @@ OperationResult CheckFileChangesOperation::run()
 
 MonitoredFileStatus CheckFileChangesOperation::doCheckFileChanges()
 {
+    if (interruptRequest_) return MonitoredFileStatus::Interrupted;
     QFileInfo info( fileName_ );
     const auto indexedHash = IndexingData::ConstAccessor{ indexing_data_.get() }.getHash();
     const auto realFileSize = info.size();
@@ -903,11 +904,12 @@ MonitoredFileStatus CheckFileChangesOperation::doCheckFileChanges()
             return MonitoredFileStatus::Truncated;
         }
 
-        const auto getDigest = [ &file, &buffer ]( const qint64 indexedSize ) {
+        const auto getDigest = [ this, &file, &buffer ]( const qint64 indexedSize ) -> std::optional<quint64> {
             FileDigest fileDigest;
             auto readSize = 0ll;
             auto totalSize = 0ll;
             do {
+                if (interruptRequest_) return std::nullopt;
                 const auto bytesToRead
                     = std::min( static_cast<qint64>( buffer.size() ), indexedSize - totalSize );
                 readSize = file.read( buffer.data(), bytesToRead );
@@ -923,32 +925,35 @@ MonitoredFileStatus CheckFileChangesOperation::doCheckFileChanges()
         };
         if ( config.fastModificationDetection() ) {
             const auto headerDigest = getDigest( indexedHash.headerSize );
+            if (!headerDigest || interruptRequest_) return MonitoredFileStatus::Interrupted;
 
             LOG_INFO << "indexed header xxhash " << indexedHash.headerDigest;
-            LOG_INFO << "current header xxhash " << headerDigest << ", size "
+            LOG_INFO << "current header xxhash " << *headerDigest << ", size "
                      << indexedHash.headerSize;
 
-            isFileModified = headerDigest != indexedHash.headerDigest;
+            isFileModified = *headerDigest != indexedHash.headerDigest;
 
             if ( !isFileModified ) {
                 file.seek( indexedHash.tailOffset );
                 const auto tailDigest = getDigest( indexedHash.tailSize );
+            if (!tailDigest || interruptRequest_) return MonitoredFileStatus::Interrupted;
 
                 LOG_INFO << "indexed tail xxhash " << indexedHash.tailDigest;
-                LOG_INFO << "current tail xxhash " << tailDigest << ", size "
+                LOG_INFO << "current tail xxhash " << *tailDigest << ", size "
                          << indexedHash.tailSize;
 
-                isFileModified = tailDigest != indexedHash.tailDigest;
+                isFileModified = *tailDigest != indexedHash.tailDigest;
             }
         }
         else {
 
             const auto realHashDigest = getDigest( indexedHash.size );
+            if (!realHashDigest || interruptRequest_) return MonitoredFileStatus::Interrupted;
 
             LOG_INFO << "indexed xxhash " << indexedHash.fullDigest;
-            LOG_INFO << "current xxhash " << realHashDigest;
+            LOG_INFO << "current xxhash " << *realHashDigest;
 
-            isFileModified = realHashDigest != indexedHash.fullDigest;
+            isFileModified = *realHashDigest != indexedHash.fullDigest;
         }
 
         if ( isFileModified ) {

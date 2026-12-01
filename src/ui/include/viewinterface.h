@@ -21,6 +21,7 @@
 #define VIEWINTERFACE_H
 
 #include <memory>
+#include <cstdint>
 
 class LogData;
 class LogFilteredData;
@@ -72,6 +73,9 @@ class ViewInterface {
     {
         return doGetViewContext();
     }
+
+    // Views may defer restoring position until their asynchronous data is ready.
+    virtual void restoreTopLine(uint64_t) {}
 
     // To allow polymorphic destruction
     virtual ~ViewInterface() = default;

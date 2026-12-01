@@ -609,6 +609,32 @@ private Q_SLOTS:
         QCOMPARE(frame(), expected);
         scrollSequence();
     }
+    void captureGroupsDoNotNarrowMainSearchHighlights_data() {
+        QTest::addColumn<QString>("query");
+        QTest::addColumn<bool>("combined");
+        QTest::newRow("optional") << QString("(missing)?ERROR") << false;
+        QTest::newRow("partial") << QString("ERR(OR)") << false;
+        QTest::newRow("combined") << QString(R"("(missing)?ERROR" or "absent")") << true;
+    }
+    void captureGroupsDoNotNarrowMainSearchHighlights() {
+        QFETCH(QString, query);
+        QFETCH(bool, combined);
+        auto& config = Configuration::get();
+        const auto original = config;
+        const auto restore = qScopeGuard([&] { config = original; });
+        config.setEnableMainSearchHighlight(true);
+        config.setVariateMainSearchHighlight(false);
+        view_->setSearchPattern(RegularExpressionPattern("ERROR", true, false, false, true));
+        const auto expected = frame();
+        view_->setSearchPattern(RegularExpressionPattern(query, true, false, combined, false));
+        QCOMPARE(frame(), expected);
+        Highlighter custom("ERR(OR)", false, true, Qt::black, Qt::yellow);
+        klogg::vector<HighlightedMatch> matches;
+        QVERIFY(custom.matchLine("ERROR", matches));
+        QCOMPARE(matches.size(), size_t(1));
+        QCOMPARE(matches.front().startColumn().get(), 3);
+        QCOMPARE(matches.front().size().get(), 2);
+    }
     void wholeWordHighlights_data() {
         QTest::addColumn<QString>("query");
         QTest::addColumn<QString>("expected");

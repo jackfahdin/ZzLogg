@@ -48,6 +48,11 @@ parseBooleanExpressions( QString& pattern, bool isCaseSensitive, bool isPlainTex
     klogg::vector<RegularExpressionPattern> subPatterns;
     subPatterns.reserve( static_cast<size_t>( pattern.size() ) );
 
+    const auto quoteIsEscaped = [&pattern](int index) {
+        int backslashes = 0;
+        while (index > 0 && pattern[--index] == QLatin1Char('\\')) ++backslashes;
+        return backslashes % 2 != 0;
+    };
     int currentIndex = 0;
     int leftQuote = -1;
     int rightQuote = -1;
@@ -59,7 +64,7 @@ parseBooleanExpressions( QString& pattern, bool isCaseSensitive, bool isPlainTex
         }
 
         currentIndex = leftQuote + 1;
-        if ( leftQuote > 0 && pattern[ leftQuote - 1 ] == QChar( '\\' ) ) {
+        if ( quoteIsEscaped(leftQuote) ) {
             leftQuote = -1;
             continue;
         }
@@ -72,7 +77,7 @@ parseBooleanExpressions( QString& pattern, bool isCaseSensitive, bool isPlainTex
             }
 
             currentIndex = rightQuote + 1;
-            if ( rightQuote > 0 && pattern[ rightQuote - 1 ] == QChar( '\\' ) ) {
+            if ( quoteIsEscaped(rightQuote) ) {
                 rightQuote = -1;
                 continue;
             }

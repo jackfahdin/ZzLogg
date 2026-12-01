@@ -43,6 +43,7 @@
 #include <QStandardPaths>
 #include <QScrollArea>
 #include <QScreen>
+#include <QScopeGuard>
 #include <QTimer>
 #include <QWindow>
 #include <QToolButton>
@@ -288,8 +289,31 @@ void OptionsDialog::checkShortcutsOnDuplicate() const
 
 bool OptionsDialog::updateConfigFromDialog()
 {
+    // Reject invalid migration requests before changing any shared preference.
+    if (!scheduleStorageMigration(true)) return false;
     bool restartAppMessage = false;
     auto& config = Configuration::get();
+    const auto previousConfig = config;
+    const auto previousSearches = SavedSearches::get();
+    const auto previousFiles = RecentFiles::get();
+    bool committed = false;
+    bool storageWritten = false;
+    const auto rollback = qScopeGuard([&] {
+        if (committed) return;
+        const bool languageChanged = config.language() != previousConfig.language();
+        config = previousConfig;
+        SavedSearches::get() = previousSearches;
+        RecentFiles::get() = previousFiles;
+        if (storageWritten) {
+            config.save();
+            SavedSearches::get().save();
+            RecentFiles::get().save();
+            PersistentInfo::getSettings(app_settings{}).sync();
+            PersistentInfo::getSettings(session_settings{}).sync();
+        }
+        if (languageChanged) MainWindow::installLanguage(config.language());
+        updateSettingsPage_->refreshAppliedChannel();
+    });
     const QString requestedLanguage = languageComboBox->currentData().toString();
     if ( requestedLanguage != config.language()
          && MainWindow::installLanguage( requestedLanguage ) != 0 ) {
@@ -396,8 +420,8 @@ bool OptionsDialog::updateConfigFromDialog()
     config.setLanguage( requestedLanguage );
     retranslateDynamicUi();
 
+    storageWritten = true;
     config.save();
-    updateSettingsPage_->refreshAppliedChannel();
 
     auto& savedSearches = SavedSearches::get();
     savedSearches.setHistorySize( searchHistorySpinBox->value() );
@@ -430,11 +454,13 @@ bool OptionsDialog::updateConfigFromDialog()
                 .arg( QApplication::applicationDisplayName() ) );
     }
 
+    committed = true;
+    updateSettingsPage_->refreshAppliedChannel();
     Q_EMIT optionsChanged();
     return true;
 }
 
-bool OptionsDialog::scheduleStorageMigration()
+bool OptionsDialog::scheduleStorageMigration(bool validateOnly)
 {
     const auto& storage = StorageContext::current();
     const StorageLocation source = storage.location();
@@ -497,7 +523,8 @@ bool OptionsDialog::scheduleStorageMigration()
         }
         request = *currentResolution.state->pending;
     }
-    else {
+    if (validateOnly) return true;
+    if (!currentResolution.state->pending.has_value()) {
         QString error;
         if ( !locatorStore.writePending( request, &error ) ) {
             QMessageBox::critical(

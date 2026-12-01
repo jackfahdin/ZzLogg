@@ -155,7 +155,7 @@ std::vector<WindowSession> Session::windowSessions()
 void WindowSession::save(
     const std::vector<std::tuple<const ViewInterface*, uint64_t,
                                  std::shared_ptr<const ViewContextInterface>>>& view_list,
-    const QByteArray& geometry )
+    const QByteArray& geometry, const ViewInterface* activeView )
 {
     LOG_DEBUG << "Session::save";
 
@@ -177,6 +177,7 @@ void WindowSession::save(
     auto& session = SessionInfo::getSynced();
     session.setOpenFiles( windowId_, session_files );
     session.setGeometry( windowId_, geometry );
+    session.setActiveFile(windowId_, activeView ? getFilename(activeView) : QString{});
     session.save();
 }
 
@@ -194,11 +195,16 @@ WindowSession::restore( const std::function<ViewInterface*()>& view_factory,
         LOG_DEBUG << "Create view for " << file.fileName;
         ViewInterface* view
             = appSession_->openAlways( file.fileName, view_factory, file.viewContext );
+        view->restoreTopLine(file.topLine);
         result.emplace_back( file.fileName, view );
         openedFiles_.emplace_back( file.fileName );
     }
 
     *current_file_index = klogg::isize( result ) - 1;
+    const auto active = session.activeFile(windowId_);
+    for (size_t index = 0; index < result.size(); ++index) {
+        if (result[index].first == active) { *current_file_index = static_cast<int>(index); break; }
+    }
 
     return result;
 }

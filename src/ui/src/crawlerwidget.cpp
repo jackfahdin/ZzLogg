@@ -279,6 +279,20 @@ void CrawlerWidget::changeEvent( QEvent* event )
 // Public Q_SLOTS:
 //
 
+uint64_t CrawlerWidget::topLine() const
+{
+    return restoredTopLine_.value_or(logMainView_->getTopLine().get());
+}
+
+void CrawlerWidget::restoreTopLine(uint64_t line)
+{
+    restoredTopLine_ = line;
+    if (!loadingInProgress_ && lastLoadingStatus_ == LoadingStatus::Successful) {
+        if (!logMainView_->isFollowEnabled()) logMainView_->setTopLine(LineNumber{line});
+        restoredTopLine_.reset();
+    }
+}
+
 void CrawlerWidget::stopLoading()
 {
     logFilteredData_->interruptSearch();
@@ -793,13 +807,16 @@ void CrawlerWidget::loadingProgressedHandler( int progress )
 void CrawlerWidget::loadingFinishedHandler( LoadingStatus status )
 {
     LOG_INFO << "file loading finished, status " << static_cast<int>( status );
+    if (codeSyntax_) {
+        if (syntaxAppendFrom_) codeSyntax_->invalidateFrom(*syntaxAppendFrom_);
+        else codeSyntax_->invalidate();
+    }
+    syntaxAppendFrom_.reset();
 
     // We need to refresh the main window because the view lines on the
     // overview have probably changed.
     overview_.updateData( logData_->getNbLine() );
 
-    // FIXME, handle topLine
-    // logMainView_->updateData( logData_, topLine );
     logMainView_->updateData();
 
     // Shall we Forbid starting a search when loading in progress?
@@ -837,13 +854,24 @@ void CrawlerWidget::loadingFinishedHandler( LoadingStatus status )
     loadingInProgress_ = false;
     loadingProgress_ = 0;
     lastLoadingStatus_ = status;
+    if (restoredTopLine_ && status == LoadingStatus::Successful)
+        restoreTopLine(*restoredTopLine_);
     Q_EMIT loadingFinished( status );
 }
 
 void CrawlerWidget::fileChangedHandler( MonitoredFileStatus status )
 {
     applySyntaxThemes();
-    if (codeSyntax_) codeSyntax_->invalidate();
+    if (codeSyntax_) {
+        if (status == MonitoredFileStatus::DataAdded) {
+            const auto count = logData_->getNbLine().get();
+            syntaxAppendFrom_ = count > 0 ? count - 1 : 0;
+            codeSyntax_->invalidateFrom(*syntaxAppendFrom_);
+        } else {
+            syntaxAppendFrom_.reset();
+            codeSyntax_->invalidate();
+        }
+    }
     // Handle the case where the file has been truncated
     if ( status == MonitoredFileStatus::Truncated ) {
         // Clear all marks (TODO offer the option to keep them)
@@ -1689,11 +1717,12 @@ void CrawlerWidget::updateEncoding()
 
     updateEncodingText();
 
-    logData_->interruptLoading();
-
+    // The data layer restarts indexing only when newline decoding changes.
+    // A compatible display encoding must not cancel the current index build.
+    const bool encodingChanged = logData_->getDisplayEncoding()->mibEnum() != textCodec->mibEnum();
     logData_->setDisplayEncoding( textCodec->name().constData() );
     applySyntaxThemes();
-    if (codeSyntax_) codeSyntax_->invalidate();
+    if (codeSyntax_ && encodingChanged) codeSyntax_->invalidate();
     logMainView_->forceRefresh();
     logFilteredData_->setDisplayEncoding( textCodec->name().constData() );
     filteredView_->forceRefresh();

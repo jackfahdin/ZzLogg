@@ -1,4 +1,9 @@
 #include <QFile>
+#include <QTextCodec>
+#include <QScrollBar>
+#include "logmainview.h"
+#include "highlighterset.h"
+#include "logdata.h"
 #include <QPointer>
 #include <QTemporaryDir>
 #include <QToolButton>
@@ -21,6 +26,10 @@ struct WorkspaceCrawlerAccess {};
 
 template <>
 struct CrawlerWidget::access_by<WorkspaceCrawlerAccess> {
+    static void notifyChanged(CrawlerWidget* crawler, const QString& file) {
+        QMetaObject::invokeMethod(crawler->logData_.get(), "fileChangedOnDisk", Q_ARG(QString, file));
+    }
+    static quint64 lineCount(const CrawlerWidget* crawler) { return crawler->logData_->getNbLine().get(); }
     static LinesCount matches( const CrawlerWidget* crawler )
     {
         return crawler->logFilteredData_->getNbMatches();
@@ -30,6 +39,8 @@ struct CrawlerWidget::access_by<WorkspaceCrawlerAccess> {
         return !crawler->loadingInProgress_;
     }
 };
+
+using WorkspaceCrawlerAccessType = CrawlerWidget::access_by<WorkspaceCrawlerAccess>;
 
 class DocumentWorkspaceTest final : public QObject {
     Q_OBJECT
@@ -42,10 +53,149 @@ private Q_SLOTS:
         QVERIFY( StorageContext::install( { StorageMode::CustomDirectory, settings_.path(),
                                             settings_.filePath( "storage.ini" ), true } ) );
         Configuration::getSynced();
+        HighlighterSetCollection::getSynced();
         SavedSearches::getSynced();
         SessionInfo::getSynced();
     }
 
+    void changingCompatibleEncodingDuringLoadingPreservesContents()
+    {
+        auto& config = Configuration::get();
+        const auto original = config;
+        const auto restore = qScopeGuard([&] { config = original; });
+        config.setIndexReadBufferSizeMb(1);
+        config.setNativeFileWatchEnabled(false);
+        config.setPollingEnabled(false);
+        QTemporaryDir files;
+        QFile file(files.filePath("encoding.log"));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        const QByteArray block = QByteArray("example log line with some text\n").repeated(16384);
+        for (int i = 0; i < 256; ++i) QCOMPARE(file.write(block), qint64(block.size()));
+        file.close();
+        auto session = std::make_shared<Session>();
+        WindowSession window(session, "encoding-loading", 0);
+        SignalMux mux;
+        QuickFindMux quickFind(window.getQuickFindPattern());
+        DocumentWorkspace workspace(window, mux, quickFind);
+        auto* document = workspace.openDocument(file.fileName());
+        QVERIFY(document);
+        bool switched = false;
+        connect(document, &CrawlerWidget::loadingProgressed, &workspace, [&](int progress) {
+            if (!switched && progress > 0 && progress < 100) {
+                switched = true;
+                document->setEncoding(QTextCodec::codecForName("UTF-8")->mibEnum());
+            }
+        });
+        QTRY_VERIFY_WITH_TIMEOUT(switched, 10000);
+        QTRY_VERIFY_WITH_TIMEOUT(WorkspaceCrawlerAccessType::loadingFinished(document), 10000);
+        QCOMPARE(WorkspaceCrawlerAccessType::lineCount(document), quint64(4194304));
+    }
+
+    void appendedFileRetainsCachedPrefixAfterLoadingFinishes()
+    {
+        QTemporaryDir files;
+        QFile file(files.filePath("append.cpp"));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(QByteArray("int value = 42;\n").repeated(2000));
+        file.close();
+        auto session = std::make_shared<Session>();
+        WindowSession window(session, "append-cache", 0);
+        SignalMux mux;
+        QuickFindMux quickFind(window.getQuickFindPattern());
+        DocumentWorkspace workspace(window, mux, quickFind);
+        auto* document = workspace.openDocument(file.fileName());
+        QVERIFY(document);
+        QTRY_VERIFY(WorkspaceCrawlerAccessType::loadingFinished(document));
+        auto* syntax = document->findChild<CodeSyntax*>();
+        QTRY_VERIFY(!syntax->formats(100, false).isEmpty());
+        QSignalSpy loaded(document, &CrawlerWidget::loadingFinished);
+        QVERIFY(file.open(QIODevice::Append));
+        file.write("int next = 43;\n"); file.close();
+        WorkspaceCrawlerAccessType::notifyChanged(document, file.fileName());
+        QTRY_VERIFY(!loaded.isEmpty());
+        QCOMPARE(WorkspaceCrawlerAccessType::lineCount(document), quint64(2001));
+        QVERIFY(!syntax->formats(100, false).isEmpty());
+        QTRY_VERIFY(!syntax->formats(2000, false).isEmpty());
+    }
+    void restoresActiveDocumentAndReadingPosition()
+    {
+        QTemporaryDir files;
+        QFile file(files.filePath("long.log"));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(QByteArray("line of text\n").repeated(2000)); file.close();
+        auto session = std::make_shared<Session>();
+        WindowSession window(session, "reading-position", 0);
+        SignalMux mux;
+        QuickFindMux quickFind(window.getQuickFindPattern());
+        {
+            DocumentWorkspace workspace(window, mux, quickFind);
+            workspace.resize(900, 600); workspace.show();
+            auto* first = workspace.openDocument(file.fileName());
+            QTRY_VERIFY(WorkspaceCrawlerAccessType::loadingFinished(first));
+            auto* view = first->findChild<LogMainView*>();
+            view->followSet(false);
+            view->verticalScrollBar()->setValue(123);
+            QCOMPARE(view->getTopLine().get(), quint64(123));
+            auto* second = workspace.openDocument(makeLog(files, "other.log"));
+            QTRY_VERIFY(WorkspaceCrawlerAccessType::loadingFinished(second));
+            workspace.setCurrentIndex(0);
+            workspace.saveDocuments({});
+        }
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        DocumentWorkspace restored(window, mux, quickFind);
+        restored.resize(900, 600); restored.show();
+        const auto documents = restored.restoreDocuments();
+        QCOMPARE(documents.size(), qsizetype(2));
+        QCOMPARE(restored.currentIndex(), 0);
+        QTRY_VERIFY(WorkspaceCrawlerAccessType::loadingFinished(documents[0]));
+        QCOMPARE(documents[0]->findChild<LogMainView*>()->getTopLine().get(), quint64(123));
+    }
+    void readingPositionBoundsAndFollowMode()
+    {
+        QTemporaryDir files;
+        auto session = std::make_shared<Session>();
+        WindowSession window(session, "reading-bounds", 0);
+        SignalMux mux;
+        QuickFindMux quickFind(window.getQuickFindPattern());
+        DocumentWorkspace workspace(window, mux, quickFind);
+        workspace.resize(900, 600); workspace.show();
+        auto* document = workspace.openDocument(makeLog(files, "short.log"));
+        QTRY_VERIFY(WorkspaceCrawlerAccessType::loadingFinished(document));
+        auto* view = document->findChild<LogMainView*>();
+        view->followSet(false);
+        document->restoreTopLine(UINT64_MAX);
+        QVERIFY(view->getTopLine().get() < WorkspaceCrawlerAccessType::lineCount(document));
+        document->restoreTopLine(0);
+        QCOMPARE(view->getTopLine().get(), quint64(0));
+        view->followSet(true);
+        document->restoreTopLine(123);
+        QVERIFY(view->isFollowEnabled());
+        QCOMPARE(view->verticalScrollBar()->value(), view->verticalScrollBar()->maximum());
+    }
+    void manualReloadInvalidatesSyntaxWithUnchangedEncoding()
+    {
+        QTemporaryDir files;
+        QFile file(files.filePath("reload.cpp"));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("/*\nint value;\n*/\n"); file.close();
+        auto session = std::make_shared<Session>();
+        WindowSession window(session, "syntax-reload", 0);
+        SignalMux mux;
+        QuickFindMux quickFind(window.getQuickFindPattern());
+        DocumentWorkspace workspace(window, mux, quickFind);
+        auto* document = workspace.openDocument(file.fileName());
+        QTRY_VERIFY(WorkspaceCrawlerAccessType::loadingFinished(document));
+        auto* syntax = document->findChild<CodeSyntax*>();
+        QTRY_VERIFY(!syntax->formats(1, false).isEmpty());
+        const auto comment = syntax->formats(1, false).front().color;
+        QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        file.write("//\nint value;\n//\n"); file.close();
+        QSignalSpy loaded(document, &CrawlerWidget::loadingFinished);
+        document->reload();
+        QTRY_VERIFY(!loaded.isEmpty());
+        QTRY_VERIFY(!syntax->formats(1, false).isEmpty());
+        QVERIFY(syntax->formats(1, false).front().color != comment);
+    }
     void syntaxPreservesCrLfContinuation()
     {
         QTemporaryDir files;

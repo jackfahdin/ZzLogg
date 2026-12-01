@@ -1696,6 +1696,13 @@ LineNumber AbstractLogView::getTopLine() const
     return firstLine_;
 }
 
+void AbstractLogView::setTopLine(LineNumber line)
+{
+    const auto count = logData_->getNbLine().get();
+    const LineNumber bounded{std::min(line.get(), count > 0 ? count - 1 : 0)};
+    verticalScrollBar()->setValue(lineNumberToVerticalScroll(bounded));
+}
+
 QString AbstractLogView::getSelectedText() const
 {
     return selection_.getSelectedText( logData_ );
@@ -2461,7 +2468,8 @@ void AbstractLogView::drawTextArea( QPaintDevice* paintDevice )
                         : std::vector<size_t>{0};
                     for (const auto index : indices) {
                         klogg::vector<HighlightedMatch> patternMatches;
-                        patternHighlights[index].matchLine(logLine, patternMatches);
+                        patternHighlights[index].matchLine(logLine, patternMatches,
+                            Highlighter::MatchScope::WholeMatch);
                         highlighterMatches.addMatches(patternMatches);
                     }
                 }

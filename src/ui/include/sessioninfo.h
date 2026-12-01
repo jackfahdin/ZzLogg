@@ -81,6 +81,7 @@ class SessionInfo : public Persistable<SessionInfo, session_settings> {
 
         QString id;
         QByteArray geometry;
+        QString activeFile;
         std::vector<OpenFile> openFiles;
     };
 
@@ -128,6 +129,14 @@ class SessionInfo : public Persistable<SessionInfo, session_settings> {
         if ( window ) {
             window->geometry = geometry;
         }
+    }
+
+    QString activeFile(const QString& windowId) const {
+        const auto* window = findWindow(windowId);
+        return window ? window->activeFile : QString{};
+    }
+    void setActiveFile(const QString& windowId, const QString& path) {
+        if (auto* window = findWindow(windowId)) window->activeFile = path;
     }
 
     // List of the loaded files

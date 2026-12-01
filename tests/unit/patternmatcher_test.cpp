@@ -22,6 +22,8 @@
 #include "regularexpression.h"
 #include "booleansearchhighlighter.h"
 #include <set>
+#include <QElapsedTimer>
+#include "highlightedmatch.h"
 #include <QScopeGuard>
 #include "configuration.h"
 
@@ -67,6 +69,24 @@ SCENARIO( "Pattern matcher in boolean mode", "[patternmatcher]" )
             RegularExpressionPattern( "\"not_match\" | \"match", false, false, true, false ) );
 
         REQUIRE_FALSE( expression.isValid() );
+    }
+}
+
+TEST_CASE("Combined conditions distinguish escaped quotes from escaped backslashes", "[patternmatcher]")
+{
+    struct Example { const char* query; const char* text; };
+    const Example examples[] = {
+        {R"("C:\\" or "ERROR")", R"(C:\)"},
+        {R"("C:\\\\" or "ERROR")", R"(C:\\)"},
+        {R"("say \"hello\"" or "ERROR")", "say \"hello\""},
+    };
+    for (const auto& example : examples) {
+        INFO(example.query);
+        RegularExpression expression(RegularExpressionPattern(example.query, true, false, true, false));
+        REQUIRE(expression.isValid());
+        REQUIRE(expression.createMatcher()->hasMatch(example.text));
+        REQUIRE(expression.createMatcher()->hasMatch("ERROR"));
+        REQUIRE_FALSE(expression.createMatcher()->hasMatch("nothing"));
     }
 }
 
@@ -257,5 +277,45 @@ TEST_CASE("Search pattern identity includes all matching options", "[patternmatc
         changed.*flag = !(changed.*flag);
         REQUIRE_FALSE(original == changed);
         REQUIRE_FALSE(changed == original);
+    }
+}
+
+TEST_CASE("Dense highlights merge within an interactive budget", "[highlight-ranges]")
+{
+    klogg::vector<HighlightedMatch> input;
+    for (int i = 0; i < 160000; ++i)
+        input.emplace_back(LineColumn{i}, 1_length, Qt::black, Qt::yellow);
+    HighlightedMatchRanges ranges;
+    QElapsedTimer timer; timer.start();
+    ranges.addMatches(input);
+    const auto elapsed = timer.elapsed();
+    REQUIRE(ranges.matches().size() == input.size());
+    INFO(elapsed);
+    REQUIRE(elapsed < 2000);
+}
+TEST_CASE("Batch highlights retain last overlay priority", "[highlight-ranges]")
+{
+    for (bool reverse : {false, true}) {
+        HighlightedMatchRanges ranges({{0_lcol, 20_length, Qt::black, Qt::red}});
+        klogg::vector<HighlightedMatch> overlay{
+            {2_lcol, 3_length, Qt::white, Qt::green},
+            {7_lcol, 5_length, Qt::white, Qt::blue},
+            {15_lcol, 10_length, Qt::white, Qt::yellow}};
+        if (reverse) std::reverse(overlay.begin(), overlay.end());
+        ranges.addMatches(overlay);
+        for (int column = 0; column < 25; ++column) {
+            QColor expected = column < 20 ? QColor(Qt::red) : QColor();
+            if (column >= 2 && column < 5) expected = Qt::green;
+            if (column >= 7 && column < 12) expected = Qt::blue;
+            if (column >= 15) expected = Qt::yellow;
+            int count = 0;
+            for (const auto& match : ranges.matches()) {
+                if (match.startColumn().get() <= column && match.endColumn().get() >= column) {
+                    REQUIRE(match.backColor() == expected);
+                    ++count;
+                }
+            }
+            REQUIRE(count == 1);
+        }
     }
 }

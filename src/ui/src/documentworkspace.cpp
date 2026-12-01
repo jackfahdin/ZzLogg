@@ -109,7 +109,7 @@ void DocumentWorkspace::saveDocuments( const QByteArray& geometry )
     std::vector<SaveFileInfo> views;
     for ( int index = 0; index < count(); ++index ) {
         auto* document = qobject_cast<CrawlerWidget*>( widget( index ) );
-        views.emplace_back( document, 0UL, document->context() );
+        views.emplace_back( document, document->topLine(), document->context() );
     }
-    session_.save( views, geometry );
+    session_.save( views, geometry, currentDocument() );
 }

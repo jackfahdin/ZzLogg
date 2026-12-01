@@ -86,6 +86,8 @@ class CrawlerWidget : public LogPage,
 
 public:
     CrawlerWidget( QWidget* parent = nullptr );
+    uint64_t topLine() const;
+    void restoreTopLine(uint64_t line) override;
     void setSyntaxFileName( const QString& fileName );
     void setSyntaxLanguage( const QString& language );
     QString syntaxLanguage() const;
@@ -436,6 +438,8 @@ private:
 
     // Until we have received confirmation loading is finished, we
     // should consider we are loading something.
+    std::optional<uint64_t> restoredTopLine_;
+    std::optional<quint64> syntaxAppendFrom_;
     bool loadingInProgress_ = true;
     int loadingProgress_ = 0;
     LoadingStatus lastLoadingStatus_ = LoadingStatus::Successful;

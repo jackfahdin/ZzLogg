@@ -227,6 +227,11 @@ void LogData::checkFileChangesFinished( MonitoredFileStatus status )
     attached_file_->detachReader();
 
     LOG_INFO << "File " << indexingFileName_ << " status " << static_cast<uint8_t>( status );
+    if (status == MonitoredFileStatus::Interrupted) {
+        operationQueue_.finishOperationAndStartNext();
+        return;
+    }
+
 
     if ( fileChangedOnDisk_ != MonitoredFileStatus::Truncated ) {
         switch ( status ) {
@@ -237,6 +242,8 @@ void LogData::checkFileChangesFinished( MonitoredFileStatus status )
         case MonitoredFileStatus::DataAdded:
             fileChangedOnDisk_ = MonitoredFileStatus::DataAdded;
             operationQueue_.enqueueOperation<PartialReindexOperation>();
+            break;
+        case MonitoredFileStatus::Interrupted: // handled above
             break;
         case MonitoredFileStatus::Unchanged:
             fileChangedOnDisk_ = MonitoredFileStatus::Unchanged;

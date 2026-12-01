@@ -194,7 +194,8 @@ void Highlighter::compile() const
     optimizedRegexp_->optimize();
 }
 
-bool Highlighter::matchLine( const QString& line, klogg::vector<HighlightedMatch>& matches ) const
+bool Highlighter::matchLine( const QString& line, klogg::vector<HighlightedMatch>& matches,
+                             MatchScope scope ) const
 {
     matches.clear();
 
@@ -206,7 +207,7 @@ bool Highlighter::matchLine( const QString& line, klogg::vector<HighlightedMatch
 
     while ( matchIterator.hasNext() ) {
         QRegularExpressionMatch match = matchIterator.next();
-        if ( optimizedRegexp_->captureCount() > 0 ) {
+        if ( scope == MatchScope::CaptureGroups && optimizedRegexp_->captureCount() > 0 ) {
             matches.reserve( static_cast<size_t>( match.lastCapturedIndex() ) );
             for ( int i = 1; i <= match.lastCapturedIndex(); ++i ) {
 

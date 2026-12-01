@@ -46,6 +46,8 @@ public:
     QString language() const;
     QString definitionName() const;
     void invalidate();
+    // Preserve states before the first possibly modified record.
+    void invalidateFrom(quint64 firstChangedLine);
     QVector<Span> formats( quint64 line, bool dark );
     quint64 plainTextFrom() const;
 Q_SIGNALS:
