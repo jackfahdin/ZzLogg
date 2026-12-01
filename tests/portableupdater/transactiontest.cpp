@@ -1,7 +1,13 @@
 #include "transaction.h"
+#include "retention.h"
 #include <chrono>
 #include <fstream>
 #include <iostream>
+#include <cstdlib>
+#ifndef _WIN32
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
 #include <stdexcept>
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -24,11 +30,93 @@ template<class F> static void rejects(F f, const char* what) {
     bool caught=false; try { f(); } catch(const std::exception&) { caught=true; }
     check(caught, what);
 }
-int main() {
+static void crashChild(const char* executable,const fs::path& fixture,const char* fault) {
+#ifdef _WIN32
+    (void)executable;
+    wchar_t image[32768]{};check(GetModuleFileNameW(nullptr,image,32768)>0,"Cannot locate crash fixture");
+    std::wstring command=L"\""+std::wstring(image)+L"\" --crash \""+fixture.wstring()+L"\" "+std::wstring(fault,fault+std::char_traits<char>::length(fault));
+    STARTUPINFOW startup{};startup.cb=sizeof(startup);PROCESS_INFORMATION process{};
+    check(CreateProcessW(image,command.data(),nullptr,nullptr,FALSE,0,nullptr,nullptr,&startup,&process),"Cannot launch crash fixture");
+    CloseHandle(process.hThread);
+    const auto wait=WaitForSingleObject(process.hProcess,10000);
+    if(wait!=WAIT_OBJECT_0) TerminateProcess(process.hProcess,1);
+    DWORD code=0;GetExitCodeProcess(process.hProcess,&code);CloseHandle(process.hProcess);
+    check(wait==WAIT_OBJECT_0 && code==77,"Injected process death did not occur");
+#else
+    const auto child=fork();check(child>=0,"Cannot fork crash fixture");
+    if(child==0) {execl(executable,executable,"--crash",fixture.c_str(),fault,nullptr);std::_Exit(78);}
+    int status=0;check(waitpid(child,&status,0)==child && WIFEXITED(status) && WEXITSTATUS(status)==77,"Injected process death did not occur");
+#endif
+}
+int main(int argc, char** argv) {
+    if (argc == 4 && std::string(argv[1]) == "--crash") {
+        const auto fixture=fs::path(argv[2]);
+        replaceFiles(fixture/"app",fixture/"payload",fixture/"backup",{"ZzLogg.exe","obsolete.dll"},
+                     {{"ZzLogg.exe",3,"new"},{"plugins/added.dll",3,"add"}},get,{},[&](const char* point) {
+            if (std::string(point)==argv[3]) std::_Exit(77);
+        });
+        return 3;
+    }
     // Resolve system aliases such as macOS /var before testing unsafe payload links.
     const auto base=fs::canonical(fs::temp_directory_path())/ ("zzlogg-portable-test-" +
         std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     try {
+        for (const auto* fault : {"journal", "replace", "delete"}) {
+            const auto fixture=base/(std::string("crash-")+fault);
+            put(fixture/"app/ZzLogg.exe","old"); put(fixture/"app/obsolete.dll","oldlib");
+            put(fixture/"app/user.log","untouched");
+            put(fixture/"payload/ZzLogg.exe","new"); put(fixture/"payload/plugins/added.dll","add");
+            crashChild(argv[0],fixture,fault);
+            if(std::string(fault)=="replace") {
+                put(fixture/"backup/obsolete.dll","corrupt");
+                rejects([&] {recoverFiles(fixture/"app",fixture/"backup",get);},"Corrupt backup accepted");
+                check(get(fixture/"app/ZzLogg.exe")=="new","Recovery mutated installation before checking every backup");
+                put(fixture/"backup/obsolete.dll","oldlib");
+                put(fixture/"app/ZzLogg.exe","user edit");
+                rejects([&] {recoverFiles(fixture/"app",fixture/"backup",get);},"Recovery overwrote an external edit");
+                check(get(fixture/"app/ZzLogg.exe")=="user edit","External edit lost");
+                fs::remove(fixture/"app/ZzLogg.exe");
+            }
+            check(recoverFiles(fixture/"app",fixture/"backup",get),"Interrupted transaction was not recovered");
+            check(get(fixture/"app/ZzLogg.exe")=="old","Recovery did not restore executable");
+            check(get(fixture/"app/obsolete.dll")=="oldlib","Recovery did not restore deleted library");
+            check(!fs::exists(fixture/"app/plugins/added.dll"),"Recovery retained a new file");
+            check(get(fixture/"app/user.log")=="untouched","Recovery changed user file");
+            check(recoverFiles(fixture/"app",fixture/"backup",get),"Repeated recovery is not idempotent");
+        }
+        const auto spaceRoot=base/"space-app", spaceStage=base/"space-stage";
+        put(spaceRoot/"old.dll",std::string(4096,'x')); fs::create_directories(spaceStage);
+        const std::uintmax_t margin=64ULL*1024*1024;
+        const std::vector<File> planned={{"new.dll",8192,"digest"}};
+        const auto separate=[&](const fs::path& path) {return VolumeSpace{margin+8192,path.u8string()};};
+        rejects([&] {checkUpdateSpace(spaceRoot,spaceStage,{"old.dll"},planned,8192,separate);},
+                "Old backup size was ignored on staging volume");
+        const auto fullTarget=[&](const fs::path& path) {return VolumeSpace{path==spaceRoot?margin:margin*4,path.u8string()};};
+        rejects([&] {checkUpdateSpace(spaceRoot,spaceStage,{"old.dll"},planned,0,fullTarget);},
+                "Full target volume was ignored");
+        const auto shared=[&](const fs::path&) {return VolumeSpace{margin+16384,"shared"};};
+        rejects([&] {checkUpdateSpace(spaceRoot,spaceStage,{"old.dll"},planned,8192,shared);},
+                "Shared volume requirements were not combined");
+        checkUpdateSpace(spaceRoot,spaceStage,{"old.dll"},planned,8192,
+            [&](const fs::path&) {return VolumeSpace{margin*4,"shared"};});
+        const auto cache = base/"retention";
+        for (const auto* name : {"old", "recent", "failed", "pending", "unknown", "other-install"})
+            put(cache/name/"backup", "recoverable");
+        put(cache/"old"/"complete", "app");
+        put(cache/"recent"/"complete", "app");
+        put(cache/"other-install"/"complete", "other");
+        fs::last_write_time(cache/"old", fs::file_time_type::clock::now()-std::chrono::hours(24));
+        const auto completed = [](const fs::path& path) -> std::optional<std::string> {
+            if (!fs::is_regular_file(path/"complete")) return std::nullopt;
+            return get(path/"complete");
+        };
+        std::error_code retentionLinkError;
+        fs::create_directory_symlink(cache/"recent", cache/"linked", retentionLinkError);
+        zzlogg::maintenance::pruneCompleted(cache, completed);
+        check(!fs::exists(cache/"old"), "Old completed transaction retained");
+        for (const auto* name : {"recent", "failed", "pending", "unknown", "other-install"})
+            check(fs::exists(cache/name/"backup"), "Recovery or unknown files deleted");
+        if (!retentionLinkError) check(fs::is_symlink(cache/"linked"), "Linked transaction deleted");
         // These catch traversal/Windows aliases and attempts to claim user storage.
         for(const auto* bad : {"../a", "a/../b", "/a", "C:a", "a\\b", "a.", "a ",
              "CON", "foo/NUL.txt", "data/file", "config/x", "session/x", "logs/x",

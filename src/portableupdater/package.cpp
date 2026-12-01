@@ -134,6 +134,7 @@ PreparedPackage preparePackage(const QString& zipPath,const QByteArray& expected
     QFile source(zipPath);require(source.open(QIODevice::ReadOnly) && source.size()==expectedSize,QStringLiteral("Downloaded portable package size changed."));
     // A private verified snapshot prevents cache replacement from changing the
     // archive that KZip reads during extraction.
+    checkUpdateSpace(root,staging,result.oldFiles,{},static_cast<std::uintmax_t>(expectedSize));
     QSaveFile snapshot(stage+"/package.zip");require(snapshot.open(QIODevice::WriteOnly),QStringLiteral("Cannot create package snapshot."));
     QCryptographicHash hash(QCryptographicHash::Sha256);qint64 copied=0;
     while(!source.atEnd()) {
@@ -173,7 +174,9 @@ PreparedPackage preparePackage(const QString& zipPath,const QByteArray& expected
         archiveSet.insert(entry.name);total+=entry.size;
     }
     require(ownedSet==archiveSet,QStringLiteral("Ownership manifest and ZIP contents do not match."));
-    QStorageInfo space(stage);require(!space.isValid() || space.bytesAvailable()>qint64(total*2+64*1024*1024),QStringLiteral("Insufficient disk space for portable update and backup."));
+    std::vector<File> incoming;
+    for(const auto& entry:entries) if(!entry.directory) incoming.push_back({entry.name.toStdString(),entry.size,{}});
+    checkUpdateSpace(root,staging,result.oldFiles,incoming,total);
     require(QDir().mkpath(stage+"/payload"),QStringLiteral("Cannot create extracted payload directory."));
     for(const auto& entry:entries) {
         cancelled(flag);if(entry.directory) continue;

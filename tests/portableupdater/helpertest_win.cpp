@@ -3,6 +3,7 @@
 #include "installlock_win.h"
 #include "../updater/updatertesthelpers.h"
 #include <fstream>
+#include <cstdlib>
 #include <iostream>
 #include <vector>
 using namespace zzlogg::portable;
@@ -88,6 +89,13 @@ int parentMode(const fs::path& root,const fs::path& stage,const fs::path& helper
 }
 int wmain(int argc,wchar_t** argv) {
     try {
+        if(argc==4 && std::wstring(argv[1])==L"--crash-update") {
+            const fs::path root(argv[2]),stage(argv[3]);
+            replaceFiles(root,stage/L"payload",stage/L"backup",{"ZzLogg.exe","obsolete.dll"},
+                {{"ZzLogg.exe",fs::file_size(stage/L"payload/ZzLogg.exe"),hashFile(stage/L"payload/ZzLogg.exe")}},
+                hashFile,{},[](const char* point) {if(std::string(point)=="replace") std::_Exit(77);});
+            return 3;
+        }
         if(argc==7 && std::wstring(argv[1])==L"--parent")
             return parentMode(argv[2],argv[3],argv[4],argv[5],argv[6]);
         check(argc==3,"Expected helper and restart-fixture paths");
@@ -130,6 +138,23 @@ int wmain(int argc,wchar_t** argv) {
             } else check(read(root/L"obsolete.dll")=="old library","Rejected update changed installation");
             check(read(root/L"data/config/ZzLogg.ini")=="user settings","Settings changed");
             check(read(root/L"notes.txt")=="user notes","Unknown file changed");
+        }
+        {
+            const auto root=base/L"recovery/app",stage=base/L"recovery/stage",data=base/L"recovery/data";
+            fs::create_directories(root);fs::create_directories(stage/L"payload");fs::create_directories(data);
+            fs::copy_file(restart,root/L"ZzLogg.exe");
+            put(root/L"obsolete.dll","old library");put(root/L"user.log","keep");
+            put(stage/L"plan.txt","recovery fixture");put(stage/L"payload/ZzLogg.exe","invalid new executable");
+            auto interrupted=launch(own,{L"--crash-update",root.wstring(),stage.wstring()},root);
+            check(WaitForSingleObject(interrupted.get(),10000)==WAIT_OBJECT_0,"Crash fixture did not exit");
+            DWORD code=0;GetExitCodeProcess(interrupted.get(),&code);check(code==77,"Crash fault did not fire");
+            fs::remove(root/L"ZzLogg.exe"); // Recovery must work even when the GUI cannot start.
+            auto recovery=launch(helper,{L"--recover",root.wstring(),stage.wstring(),data.wstring()},stage);
+            check(WaitForSingleObject(recovery.get(),15000)==WAIT_OBJECT_0,"Standalone recovery did not exit");
+            GetExitCodeProcess(recovery.get(),&code);check(code==0,"Standalone recovery failed: "+read(stage/L"recovery.log"));
+            check(hashFile(root/L"ZzLogg.exe")==hashFile(restart),"Standalone recovery restored wrong executable");
+            check(awaitFile(root/L"restarted"),"Recovered application did not restart");
+            check(read(root/L"user.log")=="keep","Recovery changed user data");
         }
         std::error_code cleanup;
         for(unsigned attempt=0;attempt<30;++attempt) {

@@ -1,5 +1,7 @@
 #include "portableupdateinstaller.h"
 #include "package.h"
+#include "retention.h"
+#include <QRegularExpression>
 #include "storagecontext.h"
 #include <QCoreApplication>
 #include <QCryptographicHash>
@@ -116,8 +118,26 @@ void PortableUpdateInstaller::start(const QString& packagePath,const QByteArray&
 #ifdef Q_OS_WIN
     if(impl_->child) {CloseHandle(impl_->child);impl_->child=nullptr;}
 #endif
+    const auto cacheRoot=QStandardPaths::writableLocation(QStandardPaths::CacheLocation)+"/portable-updates";
+#ifdef Q_OS_WIN
+    zzlogg::maintenance::pruneCompleted(std::filesystem::path(cacheRoot.toStdWString()), [](const auto& path) -> std::optional<std::string> {
+        const auto directory=QString::fromStdWString(path.wstring());
+        static const QRegularExpression uuid(QStringLiteral("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"));
+        if (!uuid.match(QFileInfo(directory).fileName()).hasMatch() || QFile::exists(directory+"/failed")
+            || !QDir(directory+"/backup").exists()) return std::nullopt;
+        auto read=[&](const QString& name) { QFile file(directory+'/'+name); return file.open(QIODevice::ReadOnly) ? file.read(32768) : QByteArray{}; };
+        if (read("complete")!="Update installed and application restarted.\n" || read("ready")!="READY\n"
+            || !read("plan.txt").startsWith("ZZLOGG_PORTABLE_UPDATE_1\n")) return std::nullopt;
+        const auto root=QString::fromUtf8(read("install-root"));
+        if (root.isEmpty() || !QDir::isAbsolutePath(root)) return std::nullopt;
+        return QDir::cleanPath(root).toCaseFolded().toStdString();
+    }, [](const auto& path) {return std::filesystem::last_write_time(path/L"complete");});
+#endif
     impl_->stage=QStandardPaths::writableLocation(QStandardPaths::CacheLocation)+"/portable-updates/"+QUuid::createUuid().toString(QUuid::WithoutBraces);
     if(!QDir().mkpath(impl_->stage)) {Q_EMIT failed(tr("Cannot create portable update staging directory."));return;}
+    if (!save(impl_->stage+"/install-root",impl_->root.toUtf8())) {
+        Q_EMIT failed(tr("Cannot create portable update staging directory.")); return;
+    }
     impl_->busy=true;impl_->cancelled=std::make_shared<std::atomic_bool>(false);
     const auto stage=impl_->stage,installRoot=impl_->root;const auto cancelFlag=impl_->cancelled;
     impl_->watcher.setFuture(QtConcurrent::run([packagePath,sha256Hex,expectedSize,installRoot,stage,cancelFlag] {

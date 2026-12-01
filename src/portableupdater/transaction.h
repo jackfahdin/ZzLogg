@@ -14,6 +14,17 @@ public:
     using std::runtime_error::runtime_error;
 };
 using Hasher = std::function<std::string(const fs::path&)>;
+struct VolumeSpace { std::uintmax_t available; std::string volume; };
+using SpaceQuery = std::function<VolumeSpace(const fs::path&)>;
+void checkUpdateSpace(const fs::path& root, const fs::path& stage,
+                      const std::vector<std::string>& oldFiles,
+                      const std::vector<File>& newFiles, std::uintmax_t extraStageBytes = 0,
+                      const SpaceQuery& query = {});
+// Recovery is independent of the application's executable/DLLs. It verifies
+// the durable journal and all backups before changing any installed file.
+bool recoveryCompleted(const fs::path& root, const fs::path& backup, const Hasher& hash);
+bool recoverFiles(const fs::path& root, const fs::path& backup, const Hasher& hash);
+using FaultPoint = std::function<void(const char*)>;
 bool safePath(const std::string& path);
 void validateTreePath(const fs::path& root, const std::string& relative);
 void validateTransaction(const fs::path& root, const fs::path& payload,
@@ -25,5 +36,6 @@ void validateTransaction(const fs::path& root, const fs::path& payload,
 void replaceFiles(const fs::path& root, const fs::path& payload, const fs::path& backup,
                   const std::vector<std::string>& oldFiles,
                   const std::vector<File>& newFiles, const Hasher& hash,
-                  const std::function<void()>& validateInstalled = {});
+                  const std::function<void()>& validateInstalled = {},
+                  const FaultPoint& faultPoint = {});
 }

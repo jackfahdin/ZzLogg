@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <map>
 #include <set>
+#include "../portableupdater/retention.h"
 namespace zzlogg::updater {
 namespace {
 constexpr wchar_t kMarkerFile[]=L".zzlogg-install-root";
@@ -622,6 +623,62 @@ TxEngineResult TxEngine::execute(){
     state.executed=true;
     auto lease=pinForTransaction(state.request.installRoot);
     if(!lease)return state.rejected(L"installation directory cannot be pinned");
+    // The protected parent lease prevents path substitution during maintenance.
+    // A valid Complete record is mandatory; failed and interrupted journals stay.
+    if (auto journalLease=pinForTransaction(state.request.journalRoot)) {
+        std::vector<std::filesystem::path> completedDirectories;
+        zzlogg::maintenance::pruneCompleted(state.request.journalRoot, [&](const auto& directory) -> std::optional<std::string> {
+            const auto name=directory.filename().wstring();
+            if(name.size()!=16 || name.find_first_not_of(L"0123456789abcdef")!=std::wstring::npos) return std::nullopt;
+            const auto id=std::stoull(name,nullptr,16);
+            if(!id || id==state.request.txid) return std::nullopt;
+            std::vector<TxJournalRecord> previous;
+            if(TxJournal::replay(directory.wstring(),id,previous)!=TxJournalError::None || previous.empty()
+                || previous.back().op!=TxOperation::Complete) return std::nullopt;
+            const auto manifest=state.request.installRoot+L"\\"+kInstalledManifest;
+            if(std::none_of(previous.begin(),previous.end(),[&](const auto& record) {
+                return record.op==TxOperation::Replace && samePath(record.target,manifest);
+            })) return std::nullopt;
+            // A previous Complete proves replacement + probe, not the real
+            // relaunch. This authenticated update was requested by a running
+            // application: matching its installed manifest confirms that prior
+            // version has now successfully started (including manual restart).
+            // Persist that proof under the protected journal ACL; legacy or
+            // unconfirmed scenes remain untouched.
+            const auto proof=directory/L"runtime-confirmed";
+            constexpr char confirmation[]="ZZLOGG_RUNTIME_CONFIRMED_1\n";
+            std::array<std::uint8_t,32> installedHash{};
+            std::uint64_t installedSize=0;
+            if(sha256FileContent(manifest,installedHash,&installedSize)
+                && std::any_of(previous.begin(),previous.end(),[&](const auto& record) {
+                    return record.op==TxOperation::Replace && samePath(record.target,manifest)
+                        && record.sha256==installedHash && record.size==installedSize;
+                })) {
+                detail::Handle created(CreateFileW(proof.c_str(),GENERIC_WRITE,0,nullptr,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,nullptr));
+                if(created) {
+                    DWORD written=0;
+                    if(!WriteFile(created.get(),confirmation,sizeof(confirmation)-1,&written,nullptr)
+                        || written!=sizeof(confirmation)-1 || !FlushFileBuffers(created.get())) return std::nullopt;
+                }
+            }
+            auto confirmed=openManagedRead(proof.wstring());
+            char bytes[sizeof(confirmation)]{};DWORD count=0;
+            if(!confirmed || !ReadFile(confirmed.get(),bytes,sizeof(bytes),&count,nullptr)
+                || count!=sizeof(confirmation)-1 || std::string(bytes,count)!=confirmation) return std::nullopt;
+            completedDirectories.push_back(directory);
+            return std::string("current-installation");
+        }, [](const auto& directory) {return std::filesystem::last_write_time(directory/L"journal.log");});
+        for(const auto& directory:completedDirectories) {
+            try {
+                if(std::filesystem::exists(directory)) continue;
+                const auto staging=directory.parent_path()/(L"staging-"+directory.filename().wstring());
+                if(staging.wstring()!=state.request.stagingDir && zzlogg::maintenance::plainTree(staging)
+                    && std::filesystem::is_regular_file(staging/L"ZzLoggUpdateTx.exe")
+                    && std::filesystem::is_regular_file(staging/L"files.manifest"))
+                    std::filesystem::remove_all(staging);
+            } catch(...) {}
+        }
+    }
     TxJournal journal;
     const auto opened=journal.open(state.request.journalRoot,state.request.txid,state.options.journal);
     if(opened==TxJournalError::Exists)

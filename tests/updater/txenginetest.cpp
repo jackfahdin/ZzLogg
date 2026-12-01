@@ -856,6 +856,33 @@ static void startupRollback(const fs::path& root,const std::wstring& user) {
     check(snapshotDir(sc.install)==before,"probe failure restores all files including manifest");
     check(sc.registry.strings[L"DisplayVersion"]==L"1.0.0","probe failure restores registered version");
 }
+void completedRetention(const fs::path& root,const std::wstring& user) {
+    auto sc=buildScenario(root/L"retention",0x3c401);
+    // Unconfirmed completion for a different installed manifest must survive.
+    {
+        TxJournal journal;check(journal.open(sc.txrootW,0x3c499,userJournalOptions(user))==TxJournalError::None,"retention fixture journal");
+        TxJournalRecord replace{};replace.seq=1;replace.op=TxOperation::Replace;
+        replace.target=sc.installW+L"\\.zzlogg-files.manifest";replace.sha256.fill(0x99);
+        check(journal.append(replace)==TxJournalError::None,"retention replace record");
+        TxJournalRecord complete{};complete.seq=2;complete.op=TxOperation::Complete;
+        check(journal.append(complete)==TxJournalError::None,"retention complete record");
+    }
+    {TxJournal incomplete;check(incomplete.open(sc.txrootW,0x3c498,userJournalOptions(user))==TxJournalError::None,"incomplete retained fixture");}
+    for(unsigned round=0;round<3;++round) {
+        sc.txid=0x3c401+round;
+        writeText(sc.staging,L"small.txt","new-small-"+std::to_string(round));
+        for(auto& entry:sc.newEntries) if(entry.relpath==L"small.txt") entry=entryFor(sc.staging,entry.relpath);
+        check(writeManifestFile(sc.staging/L"files.manifest",sc.newEntries),"retention new manifest");
+        TxEngine engine(requestFor(sc),testOptions(sc.registry,user));
+        check(engine.prepare().outcome==TxOutcome::Prepared,"retention prepare");
+        check(engine.execute().outcome==TxOutcome::Applied,"retention apply");
+    }
+    check(!fs::exists(sc.txroot/hexId(0x3c401)),"old confirmed transaction removed");
+    check(fs::exists(sc.txroot/hexId(0x3c402)),"latest confirmed backup retained");
+    check(fs::exists(sc.txroot/hexId(0x3c403)),"current unconfirmed backup retained");
+    check(fs::exists(sc.txroot/hexId(0x3c499)),"unconfirmed old transaction retained");
+    check(fs::exists(sc.txroot/hexId(0x3c498)),"incomplete transaction retained");
+}
 int wmain(int argc,wchar_t** argv) {
     if(argc!=3){std::cerr<<"usage: txenginetest <handofffixture> <ZzLoggUpdateTx>\n";return 2;}
     const auto temp=detail::testTempDirectory();
@@ -868,6 +895,7 @@ int wmain(int argc,wchar_t** argv) {
     const auto txExe=fs::path(argv[2]).make_preferred();
     testManifest(root);
     testRunHappy(root,user);
+    completedRetention(root,user);
     startupRollback(root,user);
     testConflictRollback(root,user);
     testRegistryFailureRollback(root,user);

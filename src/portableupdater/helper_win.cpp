@@ -3,6 +3,7 @@
 #include "startupcheck_win.h"
 #include "sha256_win.h"
 #include "installlock_win.h"
+#include "installationactivity_win.h"
 #include "installlock_win_p.h"
 #include "bootstrap_win_p.h"
 #ifndef NOMINMAX
@@ -58,8 +59,40 @@ void availableTargets(const fs::path& root,const std::vector<std::string>& oldFi
         handles.push_back(std::move(handle));
     }
 }
+void restartApplication(const fs::path& root,const std::wstring& dataDirectory) {
+    const auto image=(root/L"ZzLogg.exe").wstring();
+    STARTUPINFOW startup{};startup.cb=sizeof(startup);PROCESS_INFORMATION process{};
+    auto command=quoteWindowsArgument(image)+L" --data-dir "+quoteWindowsArgument(dataDirectory);
+    require(CreateProcessW(image.c_str(),command.data(),nullptr,nullptr,FALSE,0,nullptr,root.c_str(),&startup,&process),
+            "Cannot restart restored application; start it manually");
+    Handle child(process.hProcess),thread(process.hThread);
+}
+int recoverStandalone(const fs::path& root,const fs::path& stage,const std::wstring& dataDirectory) {
+    bool safeStage=false;
+    try {
+        validateTreePath(root,"ZzLogg.exe");validateTreePath(stage,"plan.txt");validateTreePath(stage,"recovery.log");
+        safeStage=true;
+        require(zzlogg::updater::detail::standardInstallationPath(root.wstring()),"Invalid recovery installation path");
+        require(!dataDirectory.empty() && zzlogg::updater::detail::absolutePathPlausible(dataDirectory.data(),dataDirectory.size()),"Invalid data directory");
+        // Use the normal write-sharing activity lease and reserve it for this
+        // recovery. This also rejects existing GUI instances before any write.
+        zzlogg::updater::InstallationActivity activity;
+        require(activity.enter(root.wstring())==zzlogg::updater::ActivityError::None
+            && activity.reserveUpdate()==zzlogg::updater::ActivityError::None
+            && activity.identityUnchanged(),"Close ZzLogg and any running updater before recovery");
+        require(recoverFiles(root,stage/L"backup",hashFile),"This update is already committed; automatic rollback refused");
+        activity=zzlogg::updater::InstallationActivity{};
+        restartApplication(root,dataDirectory);
+        return 0;
+    } catch(const std::exception& error) {
+        if(safeStage) std::ofstream(stage/L"recovery.log",std::ios::app)<<error.what()<<'\n';
+        MessageBoxW(nullptr,(L"Recovery could not finish. See recovery.log in:\n"+stage.wstring()).c_str(),L"ZzLogg",MB_OK|MB_ICONERROR);
+        return 1;
+    }
+}
 }
 int wmain(int argc,wchar_t** argv) {
+    if(argc==5 && std::wstring(argv[1])==L"--recover") return recoverStandalone(argv[2],argv[3],argv[4]);
     if(argc!=7 && argc!=9) return 2;
     // The GUI passes translated display text; the helper must remain independent of Qt.
     const std::wstring failureTitle = argc == 9 ? argv[7] : L"ZzLogg portable update";
@@ -128,6 +161,12 @@ int wmain(int argc,wchar_t** argv) {
         }
         require(hashFile(root/L".zzlogg-portable-files.json")==expectedOld,"Installed package ownership changed");
         validateTransaction(root,stage/L"payload",oldFiles,files,hashFile);
+        checkUpdateSpace(root,stage,oldFiles,files);
+        const auto recovery=quoteWindowsArgument((stage/L"ZzLoggPortableUpdate.exe").wstring())+L" --recover "
+            +quoteWindowsArgument(root.wstring())+L" "+quoteWindowsArgument(stage.wstring())+L" "+quoteWindowsArgument(dataDirectory);
+        {std::ofstream instructions(stage/L"RECOVERY.txt",std::ios::binary);
+         instructions<<"If an interrupted update prevents ZzLogg from starting, close all ZzLogg/updater processes, then run:\n"
+                     <<fs::path(recovery).u8string()<<"\nKeep the backup directory and plan.txt. Recovery refuses modified files.\n";}
         log<<"Validated payload; waiting for application exit\n";log.flush();
         writeStatus(stage,"ready","READY\n");
         const auto deadline=GetTickCount64()+120000;
@@ -167,6 +206,15 @@ int wmain(int argc,wchar_t** argv) {
         log<<"FAILED: "<<error.what()<<"\n";log.flush();
         if(safeStage) {try {writeStatus(stage,"failed",error.what());} catch(...) {}}
         if(mutexOwned) ReleaseMutex(mutex.get());
+        bool restored=false;
+        if(parentExited && !dynamic_cast<const RollbackBlocked*>(&error)) {
+            try {restored=recoveryCompleted(root,stage/L"backup",hashFile);} catch(...) {}
+        }
+        mutexOwned=false;mutex.reset();
+        if(restored) {
+            try {restartApplication(root,dataDirectory);log<<"Original application restarted after rollback\n";}
+            catch(const std::exception& restart) {log<<restart.what()<<'\n';}
+        }
         if(parentExited) {
             const auto message = failureSummary + L"\n" + stage.wstring();
             MessageBoxW(nullptr,message.c_str(),failureTitle.c_str(),MB_OK|MB_ICONERROR);
