@@ -1081,51 +1081,6 @@ nand  兩者不同時符合；nor  兩者都不符合
         <translation>主題</translation>
     </message>
     <message>
-        <location filename="../../ui/include/optionsdialog.ui" line="366"/>
-        <source>High DPI</source>
-        <translation>高解析度</translation>
-    </message>
-    <message>
-        <location filename="../../ui/include/optionsdialog.ui" line="372"/>
-        <source>Enable Qt High DPI support</source>
-        <translation>啟用 Qt 高解析度支援</translation>
-    </message>
-    <message>
-        <location filename="../../ui/include/optionsdialog.ui" line="384"/>
-        <source>Scale rounding:</source>
-        <translation>縮放類型：</translation>
-    </message>
-    <message>
-        <location filename="../../ui/include/optionsdialog.ui" line="398"/>
-        <source>Round</source>
-        <translation>取近似值</translation>
-    </message>
-    <message>
-        <location filename="../../ui/include/optionsdialog.ui" line="403"/>
-        <source>Ceil</source>
-        <translation>向上取整</translation>
-    </message>
-    <message>
-        <location filename="../../ui/include/optionsdialog.ui" line="408"/>
-        <source>Floor</source>
-        <translation>向下取整</translation>
-    </message>
-    <message>
-        <location filename="../../ui/include/optionsdialog.ui" line="413"/>
-        <source>RoundPreferFloor</source>
-        <translation>優先向下取整</translation>
-    </message>
-    <message>
-        <location filename="../../ui/include/optionsdialog.ui" line="418"/>
-        <source>PassThrough</source>
-        <translation>透傳</translation>
-    </message>
-    <message>
-        <location filename="../../ui/include/optionsdialog.ui" line="428"/>
-        <source>Need to restart application to apply these settings</source>
-        <translation>設定生效需要重新啟動應用程式</translation>
-    </message>
-    <message>
         <location filename="../../ui/include/optionsdialog.ui" line="438"/>
         <source>Miscellaneous</source>
         <translation>其他</translation>

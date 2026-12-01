@@ -1081,51 +1081,6 @@ Lines containing error but not debug.</translation>
         <translation>Theme</translation>
     </message>
     <message>
-        <location filename="../../ui/include/optionsdialog.ui" line="366"/>
-        <source>High DPI</source>
-        <translation>High DPI</translation>
-    </message>
-    <message>
-        <location filename="../../ui/include/optionsdialog.ui" line="372"/>
-        <source>Enable Qt High DPI support</source>
-        <translation>Enable Qt High DPI support</translation>
-    </message>
-    <message>
-        <location filename="../../ui/include/optionsdialog.ui" line="384"/>
-        <source>Scale rounding:</source>
-        <translation>Scale rounding:</translation>
-    </message>
-    <message>
-        <location filename="../../ui/include/optionsdialog.ui" line="398"/>
-        <source>Round</source>
-        <translation>Round</translation>
-    </message>
-    <message>
-        <location filename="../../ui/include/optionsdialog.ui" line="403"/>
-        <source>Ceil</source>
-        <translation>Ceil</translation>
-    </message>
-    <message>
-        <location filename="../../ui/include/optionsdialog.ui" line="408"/>
-        <source>Floor</source>
-        <translation>Floor</translation>
-    </message>
-    <message>
-        <location filename="../../ui/include/optionsdialog.ui" line="413"/>
-        <source>RoundPreferFloor</source>
-        <translation>RoundPreferFloor</translation>
-    </message>
-    <message>
-        <location filename="../../ui/include/optionsdialog.ui" line="418"/>
-        <source>PassThrough</source>
-        <translation>PassThrough</translation>
-    </message>
-    <message>
-        <location filename="../../ui/include/optionsdialog.ui" line="428"/>
-        <source>Need to restart application to apply these settings</source>
-        <translation>Need to restart application to apply these settings</translation>
-    </message>
-    <message>
         <location filename="../../ui/include/optionsdialog.ui" line="438"/>
         <source>Miscellaneous</source>
         <translation>Miscellaneous</translation>

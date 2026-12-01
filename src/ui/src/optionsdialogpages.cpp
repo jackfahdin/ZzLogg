@@ -225,8 +225,6 @@ void OptionsDialog::updateDialogFromConfig()
     fontSmoothCheckBox->setChecked( config.forceFontAntialiasing() );
     boldFontCheckBox->setChecked( config.useBoldFont() );
     wrapTextCheckBox->setChecked( config.useTextWrap() );
-    enableQtHiDpiCheckBox->setChecked( config.enableQtHighDpi() );
-    scaleRoundingComboBox->setCurrentIndex( config.scaleFactorRounding() - 1 );
 
     // Language
     auto langIdx = languageComboBox->findData( { config.language() } );

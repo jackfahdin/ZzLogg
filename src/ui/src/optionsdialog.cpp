@@ -307,8 +307,6 @@ bool OptionsDialog::updateConfigFromDialog()
     config.setForceFontAntialiasing( fontSmoothCheckBox->isChecked() );
     config.setUseBoldFont( boldFontCheckBox->isChecked() );
     config.setUseTextWrap( wrapTextCheckBox->isChecked() );
-    config.setEnableQtHighDpi( enableQtHiDpiCheckBox->isChecked() );
-    config.setScaleFactorRounding( scaleRoundingComboBox->currentIndex() + 1 );
 
     config.setMainRegexpType(
         static_cast<SearchRegexpType>( mainSearchBox->currentData().toInt() ) );

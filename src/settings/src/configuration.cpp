@@ -54,6 +54,18 @@ namespace {
 std::once_flag fontInitFlag;
 static const Configuration DefaultConfiguration = {};
 
+void saveShortcuts( QSettings& settings, const std::map<std::string, QStringList>& shortcuts )
+{
+    settings.beginWriteArray( "shortcuts", static_cast<int>( shortcuts.size() ) );
+    int index = 0;
+    for ( const auto& [action, keys] : shortcuts ) {
+        settings.setArrayIndex( index++ );
+        settings.setValue( "action", QString::fromStdString( action ) );
+        settings.setValue( "keys", keys );
+    }
+    settings.endArray();
+}
+
 } // namespace
 
 QString uiThemeModeStorageValue( UiThemeMode mode )
@@ -134,13 +146,6 @@ void Configuration::retrieveFromStorage( QSettings& settings )
 
     language_ = settings.value( "view.language", DefaultConfiguration.language_ ).toString();
 
-    enableQtHighDpi_
-        = settings.value( "view.qtHiDpi", DefaultConfiguration.enableQtHighDpi_ ).toBool();
-
-    scaleFactorRounding_
-        = settings.value( "view.scaleFactorRounding", DefaultConfiguration.scaleFactorRounding_ )
-              .toInt();
-
     // Regexp types
     mainRegexpType_ = static_cast<SearchRegexpType>(
         settings
@@ -170,19 +175,14 @@ void Configuration::retrieveFromStorage( QSettings& settings )
                       DefaultConfiguration.enableMainSearchHighlightVariance_ )
               .toBool();
 
-    mainSearchBackColor_
-        .fromString(
-            settings
-                .value( "regexpType.mainBackColor",
-                        DefaultConfiguration.mainSearchBackColor_.name( QColor::HexArgb ) )
-                .toString() );
-
-    qfBackColor_
-        .fromString(
-            settings
-                .value( "regexpType.quickfindBackColor",
-                        DefaultConfiguration.qfBackColor_.name( QColor::HexArgb ) )
-                .toString() );
+    const auto readColor = [&settings]( const char* key, const QColor& fallback ) {
+        const auto color = QColor::fromString(
+            settings.value( key, fallback.name( QColor::HexArgb ) ).toString() );
+        return color.isValid() ? color : fallback;
+    };
+    mainSearchBackColor_ = readColor( "regexpType.mainBackColor",
+                                    DefaultConfiguration.mainSearchBackColor_ );
+    qfBackColor_ = readColor( "regexpType.quickfindBackColor", DefaultConfiguration.qfBackColor_ );
 
     qfIgnoreCase_
         = settings.value( "quickfind.ignore_case", DefaultConfiguration.qfIgnoreCase_ ).toBool();
@@ -365,9 +365,9 @@ void Configuration::retrieveFromStorage( QSettings& settings )
                         []( auto v ) { return v.toInt(); } );
     }
 
-    if ( settings.contains( "shortcuts.mapping" ) ) {
-        shortcuts_.clear();
-
+    shortcuts_.clear();
+    const bool migrateShortcuts = settings.contains( "shortcuts.mapping" );
+    if ( migrateShortcuts ) {
         const auto mapping = settings.value( "shortcuts.mapping" ).toMap();
         for ( auto keys = mapping.begin(); keys != mapping.end(); ++keys ) {
             auto action = keys.key().toStdString();
@@ -377,7 +377,6 @@ void Configuration::retrieveFromStorage( QSettings& settings )
             shortcuts_.emplace( action, keys.value().toStringList() );
         }
 
-        settings.remove( "shortcuts.mapping" );
     }
 
     const auto shortcutsCount = settings.beginReadArray( "shortcuts" );
@@ -389,10 +388,16 @@ void Configuration::retrieveFromStorage( QSettings& settings )
                 action = ShortcutAction::LogViewJumpToBottom;
             }
             const auto keys = settings.value( "keys", QStringList() ).toStringList();
-            shortcuts_.emplace( action.toStdString(), keys );
+            shortcuts_.insert_or_assign( action.toStdString(), keys );
         }
     }
     settings.endArray();
+    if ( migrateShortcuts ) {
+        // Persist the merged mapping before retiring its source so repeated loads
+        // retain legacy-only shortcuts, even before the preferences are saved.
+        saveShortcuts( settings, shortcuts_ );
+        settings.remove( "shortcuts.mapping" );
+    }
 
     settings.beginGroup( "dark" );
     for ( auto& color : darkPalette_ ) {
@@ -470,8 +475,9 @@ void Configuration::saveToStorage( QSettings& settings ) const
     settings.setValue( "view.language", language_ );
     settings.setValue( "view.textWrap", useTextWrap_ );
 
-    settings.setValue( "view.qtHiDpi", enableQtHighDpi_ );
-    settings.setValue( "view.scaleFactorRounding", scaleFactorRounding_ );
+    // Retired controls never affected the Qt 6 runtime; scaling follows the system.
+    settings.remove( "view.qtHiDpi" );
+    settings.remove( "view.scaleFactorRounding" );
 
     settings.setValue( "view.hideAnsiColorSequences", hideAnsiColorSequences_ );
 
@@ -487,15 +493,7 @@ void Configuration::saveToStorage( QSettings& settings ) const
 
     settings.setValue( "defaultView.splitterSizes", splitterSizes );
 
-    settings.beginWriteArray( "shortcuts" );
-    auto shortcutIndex = 0;
-    for ( const auto& mapping : shortcuts_ ) {
-        settings.setArrayIndex( shortcutIndex );
-        settings.setValue( "action", QString::fromStdString( mapping.first ) );
-        settings.setValue( "keys", mapping.second );
-        shortcutIndex++;
-    }
-    settings.endArray();
+    saveShortcuts( settings, shortcuts_ );
 
     settings.beginGroup( "dark" );
     for ( const auto& color : darkPalette_ ) {

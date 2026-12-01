@@ -49,6 +49,19 @@ if(WIN32)
     "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
 endif()
 
+add_executable(zzlogg_preferences_persistence_test ui/preferencespersistencetest.cpp)
+target_link_libraries(zzlogg_preferences_persistence_test PRIVATE klogg_settings Qt6::Test Qt6::Widgets)
+set_target_properties(zzlogg_preferences_persistence_test PROPERTIES AUTOMOC ON)
+add_test(NAME zzlogg_ui.preferences_persistence
+  COMMAND zzlogg_preferences_persistence_test -platform offscreen
+    -o "${CMAKE_CURRENT_BINARY_DIR}/preferences-persistence-$<CONFIG>.txt,txt" -o "-,txt")
+if(WIN32)
+  set_property(TEST zzlogg_ui.preferences_persistence PROPERTY ENVIRONMENT
+    "QT_PLUGIN_PATH=$<TARGET_FILE_DIR:Qt6::QOffscreenIntegrationPlugin>/..")
+  set_property(TEST zzlogg_ui.preferences_persistence PROPERTY ENVIRONMENT_MODIFICATION
+    "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+endif()
+
 add_executable(zzlogg_options_theme_test ui/optionsthemetest.cpp)
 target_link_libraries(zzlogg_options_theme_test
   PRIVATE klogg_ui Qt6::Test Qt6::Widgets)

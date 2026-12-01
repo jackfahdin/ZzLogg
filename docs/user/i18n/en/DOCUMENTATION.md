@@ -234,7 +234,7 @@ Choose Light or Dark for the interface theme. The theme controls the appearance 
 
 #### High DPI
 
-The current application uses Qt 6 only. Qt normally handles display scaling automatically. If scaling looks wrong, review the available High DPI options, especially when using a fractional scale factor.
+Qt 6 handles display scaling automatically using the system settings. To adjust the interface scale, change the display scaling settings in your operating system.
 
 #### Line numbers and other display options
 
