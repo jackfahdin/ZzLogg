@@ -9,7 +9,7 @@ import zipfile
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'scripts/ci'))
-from release_assets import assemble, project_version, validate_tag
+from release_assets import assemble, project_version, validate_tag, download_tag
 import prepare_release
 from publish_release import publish, snapshot_unchanged, tag_commit, find_release
 
@@ -21,6 +21,8 @@ class FakeGitHub:
     """In-memory GitHub API boundary: tests exercise publication ordering/failures."""
     def __init__(self, release=None, sha=SHA):
         self.release = release
+        if release is not None:
+            release.setdefault('tag_name', 'continuous-build' if release.get('prerelease') else 'v'+VERSION)
         self.sha = sha
         self.assets = []
         self.events = []
@@ -34,8 +36,32 @@ class FakeGitHub:
         self.tag_created_with_draft = False
         self.upload_draft_states = []
         self.next_asset_id = 1000
+        self.archives = {}
+        self.archive_tags = {}
 
     def api(self, path, *, method='GET', data=None, optional=False):
+        if path.startswith('git/ref/tags/preview-'):
+            sha = self.archive_tags.get(path.removeprefix('git/ref/tags/'))
+            return {'object': {'type': 'commit', 'sha': sha}} if sha else None
+        if method == 'POST' and path == 'git/refs' and data['ref'].startswith('refs/tags/preview-'):
+            self.archive_tags[data['ref'].removeprefix('refs/tags/')] = data['sha']
+            return None
+        if path.startswith('releases/tags/preview-'):
+            archive = self.archives.get(path.removeprefix('releases/tags/'))
+            return archive['release'] if archive and not archive['release']['draft'] else None
+        if method == 'POST' and path == 'releases' and data['tag_name'].startswith('preview-'):
+            archive = {'release': dict(data, id=1000000+len(self.archives)), 'assets': []}
+            self.archives[data['tag_name']] = archive
+            return archive['release']
+        for archive in self.archives.values():
+            endpoint = f'releases/{archive["release"]["id"]}'
+            if path == endpoint and method == 'PATCH':
+                archive['release'].update(data)
+                return None
+            if path.startswith(endpoint+'/assets?'):
+                return archive['assets']
+        if path.startswith('releases?'):
+            return ([self.release] if self.release else []) + [a['release'] for a in self.archives.values()]
         self.events.append((method, path, data))
         if method == 'GET':
             if path.startswith('git/ref/tags/'):
@@ -75,6 +101,12 @@ class FakeGitHub:
         return None
 
     def upload(self, tag, files, *, clobber):
+        if tag.startswith('preview-'):
+            archive = self.archives[tag]
+            archive['assets'] = [{'id': index+2000, 'name': path.name, 'size': path.stat().st_size,
+                                  'digest': 'sha256:'+hashlib.sha256(path.read_bytes()).hexdigest()}
+                                 for index, path in enumerate(files)]
+            return
         self.events.append(('UPLOAD', tag, clobber))
         self.upload_draft_states.append(self.release['draft'])
         if self.fail_upload:
@@ -324,6 +356,28 @@ class ReleaseTests(unittest.TestCase):
         publish(github, self.output, info, 'nightly')
         self.assertEqual(len(github.assets), 8)
         self.assertEqual(sum(e[0] == 'UPLOAD' for e in github.events), 2)
+
+    def test_preview_archive_survives_rolling_replacement_and_rejects_mutation(self):
+        github = FakeGitHub({'id': 7, 'draft': False, 'prerelease': True}, 'b'*40)
+        info = self.bundle(True)
+        publish(github, self.output, info, 'nightly')
+        tag = download_tag(info)
+        original = json.dumps(github.archives[tag], sort_keys=True)
+        publish(github, self.output, info, 'nightly')
+        self.assertEqual(json.dumps(github.archives[tag], sort_keys=True), original)
+        self.assertFalse(github.archives[tag]['release']['draft'])
+        (self.artifacts/'klogg_version/klogg_release_sequence.txt').write_text('1234567891')
+        newer_output=self.root/'newer-release'
+        newer=assemble(self.artifacts,newer_output,VERSION,info['artifact_label'],'c'*40,
+                       'continuous-build','https://github.com/example/ZzLogg/actions/runs/1234567891')
+        publish(github,newer_output,newer,'nightly')
+        self.assertNotEqual(download_tag(newer),tag)
+        self.assertEqual(json.dumps(github.archives[tag],sort_keys=True),original)
+        github.archives[tag]['assets'][0]['digest'] = 'sha256:'+'0'*64
+        with self.assertRaisesRegex(ValueError, 'digest'):
+            publish(github, self.output, info, 'nightly')
+        self.assertFalse(github.release['draft'])
+        self.assertEqual(github.sha, 'c'*40)
 
     def test_nightly_replaces_conflicting_asset_only_while_hidden(self):
         github = FakeGitHub({'id': 7, 'draft': False, 'prerelease': True}, 'b' * 40)

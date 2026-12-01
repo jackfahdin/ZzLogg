@@ -16,7 +16,7 @@ import re
 import stat
 import xml.etree.ElementTree as ET
 
-from release_assets import is_preview_label
+from release_assets import is_preview_label, download_tag
 
 from cryptography.exceptions import UnsupportedAlgorithm
 from cryptography.hazmat.primitives import serialization
@@ -164,7 +164,7 @@ def packages_from_release(path, channel):
 def artifact_url(args, info, name):
     if args.artifact_base_url:
         return f'{args.artifact_base_url.rstrip("/")}/{name}'
-    return f'https://github.com/{args.repository}/releases/download/{info["tag"]}/{name}'
+    return f'https://github.com/{args.repository}/releases/download/{download_tag(info)}/{name}'
 
 
 def sparkle_appcast(args, info, asset, arch, key):

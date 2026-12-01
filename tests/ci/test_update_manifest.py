@@ -168,7 +168,7 @@ class UpdateManifestTests(unittest.TestCase):
         self.assertEqual(appcast.find('./channel/item/enclosure').get(
             '{http://www.andymatuschak.org/xml-namespaces/sparkle}version'), '1234567890')
         self.assertEqual(json.loads(raw)['artifacts'][0]['url'],
-                         f'https://github.com/example/ZzLogg/releases/download/continuous-build/{name}')
+                         f'https://github.com/example/ZzLogg/releases/download/preview-1234567890-aaaaaaaaaaaa/{name}')
 
     def test_stable_run_sequence_is_used_by_manifest_and_appcast(self):
         self.info['release_sequence'] = '1234567890'
@@ -217,7 +217,7 @@ class UpdateManifestTests(unittest.TestCase):
         payload = json.loads(base64.b64decode(envelope['payload']))
         self.assertEqual(payload['channel'], 'preview')
         self.assertEqual(payload['artifacts'][0]['url'],
-                         f'https://github.com/example/ZzLogg/releases/download/continuous-build/{name}')
+                         f'https://github.com/example/ZzLogg/releases/download/preview-1234567890-aaaaaaaaaaaa/{name}')
         self.assertEqual((self.output / 'update-stable.json').read_bytes(), stable_bytes)
 
     def test_appcasts_sign_actual_dmg_bytes_and_bind_architecture(self):

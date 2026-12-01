@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import subprocess
 from release_notes import release_changes
+from release_assets import download_tag
 
 DEFAULT_CHANGELOG = Path(__file__).resolve().parents[2] / 'CHANGELOG.md'
 
@@ -134,6 +135,43 @@ def refresh_nightly_release_listing(github, release, tag, sha, notes, files):
     return release
 
 
+def publish_preview_archive(github, info, files, notes):
+    tag, sha = download_tag(info), info['source_commit']
+    if tag == 'continuous-build':
+        raise ValueError('Preview archives require a build sequence')
+    existing_sha = tag_commit(github, tag)
+    if existing_sha is not None and existing_sha != sha:
+        raise ValueError('Immutable preview tag targets a different commit')
+    release = find_release(github, tag)
+    if release is not None:
+        if not release['prerelease'] or release['target_commitish'] != sha:
+            raise ValueError('Immutable preview identity mismatch')
+        if not release['draft']:
+            if existing_sha != sha:
+                raise ValueError('Published immutable preview tag is missing')
+            verify_remote_assets(github, release['id'], files)
+            return
+    else:
+        release = github.api('releases', method='POST', data={
+            'tag_name': tag, 'target_commitish': sha, 'draft': True,
+            'prerelease': True, 'name': f'Preview {tag.removeprefix("preview-")}',
+            'body': notes, 'make_latest': 'false'})
+    existing = {asset['name']: asset for asset in list_assets(github, release['id'])}
+    upload = [path for path in files if path.name not in existing
+              or existing[path.name]['size'] != path.stat().st_size
+              or existing[path.name].get('digest') != file_digest(path)]
+    if upload:
+        github.upload(tag, upload, clobber=True)
+    verify_remote_assets(github, release['id'], files)
+    if tag_commit(github, tag) is None:
+        github.api('git/refs', method='POST', data={'ref': f'refs/tags/{tag}', 'sha': sha})
+    if tag_commit(github, tag) != sha:
+        raise ValueError('Immutable preview tag changed during upload')
+    github.api(f'releases/{release["id"]}', method='PATCH', data={'draft': False})
+    # Archives are deliberately retained: a periodically renewed signed feed
+    # may reference an older build for another full validity interval.
+
+
 def publish(github, directory, info, mode, changelog=None):
     tag, sha = info['tag'], info['source_commit']
     files = verified_files(directory, info)
@@ -153,6 +191,11 @@ def publish(github, directory, info, mode, changelog=None):
         raise ValueError('Existing draft targets a different source commit')
     if release and nightly and not release['prerelease']:
         raise ValueError('Refusing to overwrite a stable release as a snapshot')
+    notes = changes + '\n\n' + f'<!-- source-commit: {sha} -->\n'
+    if nightly:
+        # Immutable identity conflicts must not hide or mutate a healthy rolling
+        # release. Verify/publish the archive before touching rolling state.
+        publish_preview_archive(github, info, files, notes)
     if release is None:
         release = github.api('releases', method='POST', data={
             'tag_name': tag, 'target_commitish': sha, 'draft': True,

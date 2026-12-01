@@ -19,6 +19,23 @@ def is_preview_label(label):
         re.fullmatch(r'continuous-[0-9]{8}-[0-9]+-[0-9]+-[0-9a-f]{12}', label)))
 
 
+def download_tag(info):
+    """Modern previews have a separate, never-replaced asset namespace."""
+    if info['tag'] != 'continuous-build':
+        return info['tag']
+    sequence, sha = info.get('release_sequence'), info['source_commit']
+    if sequence is None:
+        run = re.fullmatch(r'https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/actions/runs/([1-9][0-9]*)',
+                           info.get('workflow_run', ''))
+        if run is None:
+            raise ValueError('Legacy preview requires a publishing workflow run')
+        sequence = run.group(1)
+    if (not isinstance(sequence, str) or not re.fullmatch(r'[1-9][0-9]{0,19}', sequence)
+            or int(sequence) > 2**64 - 1 or not re.fullmatch(r'[0-9a-f]{40}', sha)):
+        raise ValueError('Invalid immutable preview identity')
+    return f'preview-{sequence}-{sha[:12]}'
+
+
 def project_version(source):
     with tempfile.TemporaryDirectory() as temporary:
         env_file = Path(temporary) / 'version.env'

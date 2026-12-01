@@ -1,6 +1,7 @@
 """Validate GitHub release assets and publish signed manifests for manual updates.
 
-Only the feed branch is written. Signing a manifest does not enable installation
+Legacy preview assets are archived before signing; feed renewal also writes the
+feed branch. Signing a manifest does not enable installation
 or make the Windows executable Authenticode signed.
 """
 import argparse
@@ -20,8 +21,8 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
-from publish_release import GitHub, list_assets
-from release_assets import is_preview_label
+from publish_release import GitHub, list_assets, publish_preview_archive, file_digest
+from release_assets import is_preview_label, download_tag
 from sign_update_manifest import decimal, no_duplicate_keys, packages_from_release, record_sequence, record_targets
 
 TRUST_KEY_PATH = Path(__file__).resolve().parents[2] / 'packaging/update/github-public-key.json'
@@ -231,7 +232,7 @@ def verified_appcast(content, info, asset, arch, repository, public_key, directo
     ns = '{http://www.andymatuschak.org/xml-namespaces/sparkle}'
     enclosure = items[0].find('enclosure')
     minimum = items[0].find(ns + 'minimumSystemVersion')
-    expected_url = f'https://github.com/{repository}/releases/download/{info["tag"]}/{asset["name"]}'
+    expected_url = f'https://github.com/{repository}/releases/download/{download_tag(info)}/{asset["name"]}'
     if (enclosure is None or minimum is None
             or minimum.text != ('13.3' if arch == 'x64' else '14.0')
             or enclosure.get('url') != expected_url
@@ -293,8 +294,23 @@ def publish_channel(github, channel, key_id=None, *, now_ms=None):
                 raise ValueError('Stable version/tag/label mismatch')
         elif not is_preview_label(label):
             raise ValueError('Invalid preview artifact label')
+        asset_tag = download_tag(info)
+        archive_missing = False
+        if asset_tag != tag:
+            archive = github.api(f'releases/tags/{asset_tag}', optional=True)
+            archive_missing = archive is None
+            if archive is not None:
+                if (archive.get('draft') is not False or archive.get('prerelease') is not True
+                        or archive.get('tag_name') != asset_tag
+                        or archive.get('target_commitish') != info.get('source_commit')):
+                    raise ValueError('Immutable preview archive is not published for this commit')
+                assets = list_assets(github, archive['id'])
+            else:
+                # Pre-archive releases already carried release_sequence. Read
+                # their rolling bytes once, verify, and archive before signing.
+                asset_tag = tag
         for name, _, _, _, _ in record_targets(info):
-            asset = checked_asset(assets, name, github.repository, tag, MAX_PACKAGE_BYTES)
+            asset = checked_asset(assets, name, github.repository, asset_tag, MAX_PACKAGE_BYTES)
             packages = [item for item in info.get('assets', []) if item.get('name') == name]
             if len(packages) != 1 or type(packages[0].get('size')) is not int or packages[0]['size'] != asset['size']:
                 raise ValueError('Package metadata does not match release asset')
@@ -302,6 +318,12 @@ def publish_channel(github, channel, key_id=None, *, now_ms=None):
         # Independently validate all downloaded package bytes before invoking
         # the signer. This also validates the complete release record schema.
         info, packages = packages_from_release(info_path, channel)
+        if archive_missing:
+            files = sorted([info_path, *(directory/name for name in packages)])
+            checksums = directory/f'SHA256SUMS-{label}.txt'
+            checksums.write_text(''.join(
+                f'{file_digest(path).removeprefix("sha256:")}  {path.name}\n' for path in files), encoding='utf-8')
+            publish_preview_archive(github, info, [*files, checksums], release.get('body') or '')
         notes_path = directory / 'notes.json'
         notes_path.write_text(json.dumps(markdown_notes(release.get('body') or ''), ensure_ascii=False), encoding='utf-8')
         sequence = now_ms if now_ms is not None else time.time_ns() // 1_000_000

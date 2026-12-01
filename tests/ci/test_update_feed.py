@@ -130,19 +130,19 @@ class FeedTests(unittest.TestCase):
                            'payload': base64.b64encode(raw).decode(),
                            'signature': base64.b64encode(signature).decode()}).encode()
 
-    def remote_assets(self):
+    def remote_assets(self, tag=None):
         names = [(f'release-info-{self.label}.json', len(json.dumps(self.info).encode())),
                  *[(asset['name'], len(self.package_overrides.get(asset['name'], self.package)))
                    for asset in self.info['assets']]]
         return [{'id': n + 1, 'name': name, 'size': size,
-                 'browser_download_url': f'https://github.com/example/ZzLogg/releases/download/{self.release["tag_name"]}/{name}'}
+                 'browser_download_url': f'https://github.com/example/ZzLogg/releases/download/{tag or self.release["tag_name"]}/{name}'}
                 for n, (name, size) in enumerate(names)]
 
     def appcast_xml(self, arch, channel='stable'):
         name = f'ZzLogg-{self.label}-macos-{arch}.dmg'
         data = self.package_overrides.get(name, self.package)
         signature = base64.b64encode(self.key.sign(data)).decode()
-        url = f'https://github.com/example/ZzLogg/releases/download/{self.info["tag"]}/{name}'
+        url = f'https://github.com/example/ZzLogg/releases/download/{feed.download_tag(self.info)}/{name}'
         minimum = '13.3' if arch == 'x64' else '14.0'
         return (f'<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle"><channel><item>'
                 f'<sparkle:minimumSystemVersion>{minimum}</sparkle:minimumSystemVersion>'
@@ -188,6 +188,13 @@ class FeedTests(unittest.TestCase):
                 status = 404
             else:
                 value = self.release
+        elif path.startswith('releases/tags/preview-'):
+            if getattr(self, 'archive_missing', False):
+                status = 404
+            else:
+                value = dict(self.release, id=456, tag_name=feed.download_tag(self.info), target_commitish=self.info['source_commit'])
+        elif path == 'releases/456/assets?per_page=100&page=1':
+            value = self.remote_assets(feed.download_tag(self.info))
         elif path == 'releases/123/assets?per_page=100&page=1':
             value = self.remote_assets() if self.assets is None else self.assets
         elif path == 'git/ref/heads/update-feed':
@@ -433,6 +440,26 @@ class FeedTests(unittest.TestCase):
         self.publish('preview')
         self.assertEqual(set(self.stored), {'preview.json', 'macos-x64-preview.xml', 'macos-arm64-preview.xml'})
 
+
+    def test_pre_archive_preview_is_verified_and_backfilled_before_signing(self):
+        self.archive_missing = True
+        self.label = 'Continuous-Build'
+        self.info.update(artifact_label=self.label, tag='continuous-build', release_sequence='1234567890')
+        for asset in self.info['assets']:
+            asset['name'] = asset['name'].replace('26.09.00', self.label)
+        self.release.update(tag_name='continuous-build', prerelease=True)
+        def archive(github, info, files, notes):
+            self.assertIsNone(self.sign_options)
+            self.assertEqual(info, self.info)
+            self.assertEqual(len(files), 8)
+            for asset in info['assets']:
+                data = next(path for path in files if path.name == asset['name']).read_bytes()
+                self.assertEqual(hashlib.sha256(data).hexdigest(), asset['sha256'])
+            self.archive_missing = False
+        with patch.object(feed, 'publish_preview_archive', side_effect=archive) as backfill:
+            self.publish('preview')
+            backfill.assert_called_once()
+        self.assertIn('preview.json', self.stored)
 
     def test_fixed_preview_filename_is_accepted(self):
         self.label = 'Continuous-Build'
