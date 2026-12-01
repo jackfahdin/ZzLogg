@@ -39,7 +39,7 @@ namespace {
 struct PatternSyntaxError { const char* source; };
 
 klogg::vector<RegularExpressionPattern>
-parseBooleanExpressions( QString& pattern, bool isCaseSensitive, bool isPlainText )
+parseBooleanExpressions( QString& pattern, bool isCaseSensitive, bool isPlainText, bool isWholeWord )
 {
     if ( !pattern.contains( '"' ) ) {
         throw PatternSyntaxError{ QT_TRANSLATE_NOOP( "RegularExpression", "Enclose each filter condition in straight double quotes, for example \"text\"." ) };
@@ -88,7 +88,7 @@ parseBooleanExpressions( QString& pattern, bool isCaseSensitive, bool isPlainTex
         auto subPattern = pattern.mid( leftQuote + 1, subPatternLength );
         subPattern.replace( "\\\"", "\"" );
 
-        subPatterns.emplace_back( subPattern, isCaseSensitive, false, false, isPlainText );
+        subPatterns.emplace_back( subPattern, isCaseSensitive, false, false, isPlainText, isWholeWord );
 
         pattern.replace( leftQuote, subPatternLength + 2,
                          QString::fromStdString( subPatterns.back().id() ) );
@@ -117,6 +117,44 @@ parseBooleanExpressions( QString& pattern, bool isCaseSensitive, bool isPlainTex
 
 } // namespace
 
+QString RegularExpressionPattern::effectivePattern() const
+{
+    auto expression = isPlainText ? QRegularExpression::escape( pattern ) : pattern;
+    if ( !isWholeWord ) {
+        return expression;
+    }
+
+    // PCRE start directives must remain before the boundary assertions.
+    QString directives;
+    if ( !isPlainText && expression.startsWith( QStringLiteral( "(*" ) ) ) {
+        static const QRegularExpression prefix( QStringLiteral(
+            R"(\A(?:\(\*(?:UTF|UCP|NO_AUTO_POSSESS|NO_DOTSTAR_ANCHOR|NO_JIT|NO_START_OPT|NOTEMPTY|NOTEMPTY_ATSTART|BSR_ANYCRLF|BSR_UNICODE|CR|LF|CRLF|ANYCRLF|ANY|NUL|LIMIT_(?:MATCH|DEPTH|HEAP|RECURSION)=\d+)\))+)" ) );
+        directives = prefix.match( expression ).captured();
+        expression.remove( 0, directives.size() );
+    }
+    const auto wrap = [&directives]( const QString& body ) {
+        // Lookarounds also handle terms ending in punctuation, such as C++.
+        return directives + QStringLiteral( "(?<!\\w)(?:%1)(?!\\w)" ).arg( body );
+    };
+    const auto wrapped = wrap( expression );
+    // PCRE permits an unclosed \Q quote or an extended-mode comment at EOF.
+    // Close those only when needed to keep our suffix outside the user's text.
+    if ( !isPlainText && ( expression.contains( QStringLiteral( "\\Q" ) )
+                          || expression.contains( QLatin1Char( '#' ) ) )
+         && !QRegularExpression( wrapped ).isValid()
+         && QRegularExpression( pattern ).isValid() ) {
+        for ( const auto& suffix : { QStringLiteral( "\\E" ), QStringLiteral( "\n" ),
+                                    QStringLiteral( "\\E\n" ), QStringLiteral( "\r\n" ),
+                                    QStringLiteral( "\\E\r\n" ), QString( QChar::Null ) } ) {
+            const auto candidate = wrap( expression + suffix );
+            if ( QRegularExpression( candidate ).isValid() ) {
+                return candidate;
+            }
+        }
+    }
+    return wrapped;
+}
+
 RegularExpression::RegularExpression( const RegularExpressionPattern& pattern )
     : isInverse_( pattern.isExclude )
     , isBooleanCombination_( pattern.isBoolean )
@@ -125,7 +163,7 @@ RegularExpression::RegularExpression( const RegularExpressionPattern& pattern )
     try {
         if ( pattern.isBoolean ) {
             subPatterns_ = parseBooleanExpressions( expression_, pattern.isCaseSensitive,
-                                                    pattern.isPlainText );
+                                                    pattern.isPlainText, pattern.isWholeWord );
 
             BooleanExpressionEvaluator evaluator{ expression_.toStdString(), subPatterns_ };
             if ( !evaluator.isValid() ) {

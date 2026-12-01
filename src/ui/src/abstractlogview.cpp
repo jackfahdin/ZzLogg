@@ -2375,9 +2375,9 @@ void AbstractLogView::drawTextArea( QPaintDevice* paintDevice )
             Highlighter highlighter;
             highlighter.setHighlightOnlyMatch(true);
             highlighter.setVariateColors(variateHighlightPatternMatches);
-            highlighter.setPattern(pattern.pattern);
+            highlighter.setPattern(pattern.effectivePattern());
             highlighter.setIgnoreCase(!pattern.isCaseSensitive);
-            highlighter.setUseRegex(!pattern.isPlainText);
+            highlighter.setUseRegex(true);
             highlighter.setBackColor(Configuration::get().mainSearchBackColor());
             highlighter.setForeColor(Qt::black);
             patternHighlights.push_back(std::move(highlighter));

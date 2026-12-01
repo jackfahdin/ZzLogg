@@ -90,7 +90,7 @@ public:
     explicit CrawlerWidgetContext( const QString& string );
     // Construct from the value passsed
     CrawlerWidgetContext( QList<int> sizes, bool ignoreCase, bool autoRefresh, bool followFile,
-                          bool useRegexp, bool inverseRegexp, bool useBooleanCombination,
+                          bool useRegexp, bool inverseRegexp, bool useBooleanCombination, bool wholeWord,
                           QList<LineNumber> markedLines, QString syntaxLanguage )
         : syntaxLanguage_( std::move(syntaxLanguage) )
         , sizes_( sizes )
@@ -100,6 +100,7 @@ public:
         , useRegexp_( useRegexp )
         , inverseRegexp_( inverseRegexp )
         , useBooleanCombination_( useBooleanCombination )
+        , wholeWord_( wholeWord )
     {
         std::transform( markedLines.cbegin(), markedLines.cend(), std::back_inserter( marks_ ),
                         []( const auto& m ) { return m.get(); } );
@@ -141,6 +142,11 @@ public:
         return useBooleanCombination_;
     }
 
+    bool wholeWord() const
+    {
+        return wholeWord_;
+    }
+
     QList<LineNumber::UnderlyingType> marks() const
     {
         return marks_;
@@ -159,6 +165,7 @@ private:
     bool useRegexp_;
     bool inverseRegexp_;
     bool useBooleanCombination_;
+    bool wholeWord_ = false;
 
     QList<LineNumber::UnderlyingType> marks_;
 };
@@ -402,6 +409,7 @@ void CrawlerWidget::doSetViewContext( const QString& view_context )
     searchPanel_->useRegexpButton()->setChecked( context.useRegexp() );
     searchPanel_->inverseButton()->setChecked( context.inverseRegexp() );
     searchPanel_->booleanButton()->setChecked( context.useBooleanCombination() );
+    searchPanel_->wholeWordButton()->setChecked( context.wholeWord() );
 
     searchPanel_->searchRefreshButton()->setChecked( context.autoRefresh() );
     // Manually call the handler as it is not called when changing the state programmatically
@@ -421,7 +429,8 @@ std::shared_ptr<const ViewContextInterface> CrawlerWidget::doGetViewContext() co
         sizes(), ( !searchPanel_->matchCaseButton()->isChecked() ),
         searchPanel_->searchRefreshButton()->isChecked(), logMainView_->isFollowEnabled(),
         searchPanel_->useRegexpButton()->isChecked(), searchPanel_->inverseButton()->isChecked(),
-        searchPanel_->booleanButton()->isChecked(), logFilteredData_->getMarks(), syntaxLanguage() );
+        searchPanel_->booleanButton()->isChecked(), searchPanel_->wholeWordButton()->isChecked(),
+        logFilteredData_->getMarks(), syntaxLanguage() );
 
     return static_cast<std::shared_ptr<const ViewContextInterface>>( context );
 }
@@ -1152,6 +1161,9 @@ void CrawlerWidget::setup()
     connect( searchPanel_, &SearchPanel::matchCaseChanged, this,
              &CrawlerWidget::matchCaseChangedHandler );
 
+    connect( searchPanel_, &SearchPanel::wholeWordChanged, this,
+             &CrawlerWidget::resetStateOnSearchPatternChanges );
+
     connect( searchPanel_, &SearchPanel::regexpChanged, this,
              &CrawlerWidget::useRegexpChangeHandler );
 
@@ -1466,7 +1478,8 @@ void CrawlerWidget::replaceCurrentSearch( const QString& searchText )
         auto regexpPattern = RegularExpressionPattern(
             searchText, searchPanel_->matchCaseButton()->isChecked(),
             searchPanel_->inverseButton()->isChecked(), searchPanel_->booleanButton()->isChecked(),
-            !searchPanel_->useRegexpButton()->isChecked() );
+            !searchPanel_->useRegexpButton()->isChecked(),
+            searchPanel_->wholeWordButton()->isChecked() );
 
         RegularExpression hsExpression{ regexpPattern };
         auto isValidExpression = hsExpression.isValid();
@@ -1805,6 +1818,7 @@ void CrawlerWidgetContext::loadFromJson( const QString& json )
     }
 
     syntaxLanguage_ = properties.value( "SY", "auto" ).toString();
+    wholeWord_ = properties.value( "WW", false ).toBool();
     ignoreCase_ = properties.value( "IC" ).toBool();
     autoRefresh_ = properties.value( "AR" ).toBool();
     followFile_ = properties.value( "FF" ).toBool();
@@ -1855,6 +1869,7 @@ QString CrawlerWidgetContext::toString() const
     properies[ "AR" ] = autoRefresh_;
     properies[ "FF" ] = followFile_;
     properies[ "RE" ] = useRegexp_;
+    properies[ "WW" ] = wholeWord_;
     properies[ "IR" ] = inverseRegexp_;
     properies[ "BC" ] = useBooleanCombination_;
     properies[ "M" ] = toVariantList( marks_ );

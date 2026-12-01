@@ -22,6 +22,8 @@
 #include "regularexpression.h"
 #include "booleansearchhighlighter.h"
 #include <set>
+#include <QScopeGuard>
+#include "configuration.h"
 
 SCENARIO( "Pattern matcher in boolean mode", "[patternmatcher]" )
 {
@@ -158,4 +160,102 @@ TEST_CASE("Symbolic not leaves literal exclamation marks intact", "[patternmatch
     const auto indices = highlighter.matchingPatternIndices("!alert");
     REQUIRE(indices.size() == 1);
     REQUIRE(highlighter.patterns()[indices.front()].pattern == "!alert");
+}
+
+
+TEST_CASE("Whole-word matching respects boundaries in both engines", "[patternmatcher][wholeword]")
+{
+    auto& config = Configuration::get();
+    const auto previous = config.regexpEngine();
+    const auto restore = qScopeGuard([&] { config.setRegexpEnging(previous); });
+    struct Example { const char* query; const char* line; bool plain; bool sensitive; bool match; };
+    const Example examples[] = {
+        {"ERROR", "ERROR", true, true, true},
+        {"ERROR", "[ERROR]", true, true, true},
+        {"ERROR", "MYERROR", true, true, false},
+        {"ERROR", "ERROR_CODE", true, true, false},
+        {"ERROR", "ERROR2", true, true, false},
+        {"ERROR", "error", true, false, true},
+        {"ERROR", "error", true, true, false},
+        {"ERROR", "MYERROR ERROR", true, true, true},
+        {"ERROR|WARN", "MYERROR WARNINGS", false, true, false},
+        {"ERROR|WARN", "WARN", false, true, true},
+        {"ERR.R", "[ERROR]", false, true, true},
+        {"(*UCP)ERROR", "[ERROR]", false, true, true},
+        {"(*UCP)ERROR", "MYERROR", false, true, false},
+        {"(?x)ERROR # comment", "[ERROR]", false, true, true},
+        {"(?x)ERROR # comment", "MYERROR", false, true, false},
+        {"(*CR)(?x)ERROR # comment", "[ERROR]", false, true, true},
+        {"(*CR)(?x)ERROR # comment", "MYERROR", false, true, false},
+        {"(*CRLF)(?x)ERROR # comment", "[ERROR]", false, true, true},
+        {"(*CRLF)(?x)ERROR # comment", "MYERROR", false, true, false},
+        {"(*NUL)(?x)ERROR # comment", "[ERROR]", false, true, true},
+        {"(*NUL)(?x)ERROR # comment", "MYERROR", false, true, false},
+        {"\\QERROR", "[ERROR]", false, true, true},
+        {"\\QERROR", "MYERROR", false, true, false},
+        {"a.b", "axb", true, true, false},
+        {"a.b", "[a.b]", true, true, true},
+        {"C++", "C++", true, true, true},
+        {"C++", "C++17", true, true, false},
+        {"中文", "中文 日志", true, true, true},
+        {"中文", "中文日志", true, true, false},
+        {"ERROR", "中ERROR", true, true, false},
+        {"café", "café!", true, true, true},
+        {"café", "décafé", true, true, false},
+    };
+    for (auto engine : {RegexpEngine::QRegularExpression, RegexpEngine::Hyperscan}) {
+        config.setRegexpEnging(engine);
+        for (const auto& example : examples) {
+            INFO(example.query);
+            INFO(example.line);
+            RegularExpressionPattern pattern{QString::fromUtf8(example.query), example.sensitive,
+                                             false, false, example.plain};
+            pattern.isWholeWord = true;
+            const RegularExpression expression{pattern};
+            REQUIRE(expression.isValid());
+            REQUIRE(expression.createMatcher()->hasMatch(example.line) == example.match);
+            const auto regex = static_cast<QRegularExpression>(pattern);
+            REQUIRE(regex.match(QString::fromUtf8(example.line)).hasMatch() == example.match);
+            pattern.isExclude = true;
+            const RegularExpression inverse{pattern};
+            REQUIRE(inverse.isValid());
+            REQUIRE(inverse.createMatcher()->hasMatch(example.line) == !example.match);
+        }
+    }
+}
+
+TEST_CASE("Whole-word applies to each combined condition and its highlight", "[patternmatcher][wholeword]")
+{
+    for (bool plain : {true, false}) {
+        RegularExpressionPattern pattern{R"("ERROR" and not("debug"))", true, false, true, plain};
+        pattern.isWholeWord = true;
+        const RegularExpression expression{pattern};
+        REQUIRE(expression.isValid());
+        const auto matcher = expression.createMatcher();
+        REQUIRE(matcher->hasMatch("ERROR debugged"));
+        REQUIRE_FALSE(matcher->hasMatch("MYERROR"));
+        REQUIRE_FALSE(matcher->hasMatch("ERROR debug"));
+        BooleanSearchHighlighter highlighter{pattern};
+        REQUIRE(highlighter.matchingPatternIndices("MYERROR").empty());
+        REQUIRE(highlighter.matchingPatternIndices("ERROR debug").empty());
+        const auto indices = highlighter.matchingPatternIndices("MYERROR ERROR debugged");
+        REQUIRE(indices.size() == 1);
+        const auto regex = static_cast<QRegularExpression>(highlighter.patterns()[indices.front()]);
+        const auto match = regex.match("MYERROR ERROR debugged");
+        REQUIRE(match.capturedStart() == 8);
+        REQUIRE(match.capturedLength() == 5);
+    }
+}
+
+TEST_CASE("Search pattern identity includes all matching options", "[patternmatcher][wholeword]")
+{
+    const RegularExpressionPattern original{"ERROR", true, false, false, true};
+    for (auto flag : {&RegularExpressionPattern::isCaseSensitive, &RegularExpressionPattern::isExclude,
+                      &RegularExpressionPattern::isBoolean, &RegularExpressionPattern::isPlainText,
+                      &RegularExpressionPattern::isWholeWord}) {
+        auto changed = original;
+        changed.*flag = !(changed.*flag);
+        REQUIRE_FALSE(original == changed);
+        REQUIRE_FALSE(changed == original);
+    }
 }

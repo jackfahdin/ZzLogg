@@ -479,6 +479,31 @@ private Q_SLOTS:
         QCOMPARE(frame(), expected);
         scrollSequence();
     }
+    void wholeWordHighlights_data() {
+        QTest::addColumn<QString>("query");
+        QTest::addColumn<QString>("expected");
+        QTest::addColumn<bool>("combined");
+        QTest::newRow("whole") << QString("ERROR") << QString("ERROR") << false;
+        QTest::newRow("substring") << QString("ERR") << QString() << false;
+        QTest::newRow("combined-whole") << QString(R"("ERROR" and not("mark"))") << QString("ERROR") << true;
+        QTest::newRow("combined-substring") << QString(R"("ERR" or "mark")") << QString() << true;
+        QTest::newRow("unicode") << QString("中文") << QString() << false;
+    }
+    void wholeWordHighlights() {
+        QFETCH(QString, query);
+        QFETCH(QString, expected);
+        QFETCH(bool, combined);
+        auto& config = Configuration::get();
+        const auto enabled = config.mainSearchHighlight();
+        const auto restore = qScopeGuard([&] { config.setEnableMainSearchHighlight(enabled); });
+        config.setEnableMainSearchHighlight(true);
+        view_->setSearchPattern(RegularExpressionPattern(expected, true, false, false, true));
+        const auto expectedFrame = frame();
+        RegularExpressionPattern pattern(query, true, false, combined, true);
+        pattern.isWholeWord = true;
+        view_->setSearchPattern(pattern);
+        QCOMPARE(frame(), expectedFrame);
+    }
     void combinedHighlightSettingRefreshesBothViewsAndClears() {
         auto& config = Configuration::get();
         const auto enabled = config.mainSearchHighlight();

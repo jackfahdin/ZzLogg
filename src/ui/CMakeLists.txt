@@ -144,6 +144,7 @@ target_link_libraries(
          klogg_karchive
          klogg_storage
          Qt6::Widgets
+         Qt6::Svg
 )
 
 if(WIN32)

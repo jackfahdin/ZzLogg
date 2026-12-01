@@ -422,6 +422,10 @@ Lines containing error but not debug.</translation>
         <source>Mixed</source>
         <translation>Mixed</translation>
     </message>
+    <message>
+        <source>Match whole word</source>
+        <translation>Match whole word</translation>
+    </message>
 </context>
 <context>
     <name>EncodingMenu</name>
@@ -4380,6 +4384,18 @@ Update log and recovery backup:</translation>
     <message>
         <source>Lines containing error but not debug.</source>
         <translation>Lines containing error but not debug.</translation>
+    </message>
+    <message>
+        <source>Match complete words. Letters, digits and underscores are part of a word.</source>
+        <translation>Match complete words. Letters, digits and underscores are part of a word.</translation>
+    </message>
+    <message>
+        <source>ERROR matches ERROR or [ERROR], but not MYERROR or ERROR_CODE.</source>
+        <translation>ERROR matches ERROR or [ERROR], but not MYERROR or ERROR_CODE.</translation>
+    </message>
+    <message>
+        <source>In combined filters, this applies to every quoted condition.</source>
+        <translation>In combined filters, this applies to every quoted condition.</translation>
     </message>
 </context>
 <context>

@@ -17,6 +17,7 @@
 #include <QPixmap>
 #include <QStyleOption>
 #include <QWidget>
+#include <QSvgRenderer>
 
 #include "iconloader.h"
 #include "log.h"
@@ -33,6 +34,23 @@ IconLoader::IconLoader( QWidget* widget )
 QIcon IconLoader::load( QString name )
 {
     QIcon icon;
+    const QString svgPath = QStringLiteral( ":/images/%1.svg" ).arg( name );
+    if ( QFile::exists( svgPath ) ) {
+        QSvgRenderer renderer( svgPath );
+        if ( renderer.isValid() ) {
+            for ( const int size : { 16, 24, 32, 48, 64 } ) {
+                QPixmap pixmap( size, size );
+                pixmap.fill( Qt::transparent );
+                {
+                    QPainter painter( &pixmap );
+                    renderer.render( &painter );
+                }
+                icon.addPixmap( shouldInvert() && shouldAutoInvert( name )
+                                    ? invertPixmap( pixmap ) : pixmap );
+            }
+            return icon;
+        }
+    }
     for ( int sz : IconSizes ) {
         QPixmap pmap( loadPixmap( name, sz ) );
         if ( !pmap.isNull() )

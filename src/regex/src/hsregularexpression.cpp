@@ -118,22 +118,23 @@ MatchedPatterns HsNoopMatcher::match( const std::string_view& ) const
 
 HsPrefilterMatcher::HsPrefilterMatcher( const klogg::vector<RegularExpressionPattern>& patterns,
                                         HsMultiMatcher&& hsMatcher )
-    : patterns_( patterns )
-    , hsMatcher_( std::move( hsMatcher ) )
-
+    : hsMatcher_( std::move( hsMatcher ) )
 {
+    std::transform( patterns.cbegin(), patterns.cend(), std::back_inserter( verifiers_ ),
+                    []( const auto& pattern ) { return static_cast<QRegularExpression>( pattern ); } );
 }
 
 MatchedPatterns HsPrefilterMatcher::match( const std::string_view& utf8Data ) const
 {
     MatchedPatterns matchingPatterns = hsMatcher_.match( utf8Data );
 
-    for ( size_t i = 0u; i < matchingPatterns.size(); ++i ) {
-        if ( matchingPatterns[ i ] ) {
-            matchingPatterns[ i ]
-                = static_cast<QRegularExpression>( patterns_[ i ] )
-                      .match( QString::fromUtf8( utf8Data.data(), klogg::isize( utf8Data ) ) )
-                      .hasMatch();
+    if ( std::any_of( matchingPatterns.cbegin(), matchingPatterns.cend(),
+                      []( char matched ) { return matched != 0; } ) ) {
+        const auto line = QString::fromUtf8( utf8Data.data(), klogg::isize( utf8Data ) );
+        for ( size_t i = 0u; i < matchingPatterns.size(); ++i ) {
+            if ( matchingPatterns[ i ] ) {
+                matchingPatterns[ i ] = verifiers_[ i ].match( line ).hasMatch();
+            }
         }
     }
 
@@ -174,11 +175,7 @@ HsRegularExpression::HsRegularExpression( const klogg::vector<RegularExpressionP
             klogg::vector<QByteArray> utf8Patterns( expressions.size() );
             std::transform( expressions.cbegin(), expressions.cend(), utf8Patterns.begin(),
                             []( const auto& expression ) {
-                                auto p = expression.pattern;
-                                if ( expression.isPlainText ) {
-                                    p = QRegularExpression::escape( expression.pattern );
-                                }
-                                return p.toUtf8();
+                                return expression.effectivePattern().toUtf8();
                             } );
 
             klogg::vector<const char*> patternPointers( utf8Patterns.size() );

@@ -66,9 +66,10 @@ if(WIN32)
     "PATH=path_list_prepend:$<TARGET_FILE_DIR:tbb>")
 endif()
 
-add_executable(zzlogg_search_panel_test ui/searchpaneltest.cpp)
+add_executable(zzlogg_search_panel_test ui/searchpaneltest.cpp
+  "${PROJECT_SOURCE_DIR}/src/app/klogg.qrc")
 target_link_libraries(zzlogg_search_panel_test PRIVATE klogg_ui Qt6::Test Qt6::Widgets)
-set_target_properties(zzlogg_search_panel_test PROPERTIES AUTOMOC ON)
+set_target_properties(zzlogg_search_panel_test PROPERTIES AUTOMOC ON AUTORCC ON)
 add_test(NAME zzlogg_ui.search_panel COMMAND zzlogg_search_panel_test -platform offscreen)
 if(WIN32)
   set_property(TEST zzlogg_ui.search_panel PROPERTY ENVIRONMENT

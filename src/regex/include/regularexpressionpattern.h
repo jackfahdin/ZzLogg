@@ -36,6 +36,7 @@ struct RegularExpressionPattern {
     bool isBoolean = false;
     bool isPlainText = false;
     bool isPrefilter = false;
+    bool isWholeWord = false;
 
     RegularExpressionPattern() = default;
 
@@ -45,12 +46,13 @@ struct RegularExpressionPattern {
     }
 
     RegularExpressionPattern( const QString& expression, bool caseSensitive, bool inverse,
-                              bool boolean, bool plainText )
+                              bool boolean, bool plainText, bool wholeWord = false )
         : pattern( expression )
         , isCaseSensitive( caseSensitive )
         , isExclude( inverse )
         , isBoolean( boolean )
         , isPlainText( plainText )
+        , isWholeWord( wholeWord )
         , patternId_( nextId() )
     {
     }
@@ -69,19 +71,17 @@ struct RegularExpressionPattern {
             patternOptions |= QRegularExpression::CaseInsensitiveOption;
         }
 
-        auto finalPattern = pattern;
-        if ( isPlainText ) {
-            finalPattern = QRegularExpression::escape( pattern );
-        }
-
-        return QRegularExpression( finalPattern, patternOptions );
+        return QRegularExpression( effectivePattern(), patternOptions );
     }
+
+    // Share literal escaping and boundaries across filtering and highlighting.
+    QString effectivePattern() const;
 
     bool operator==( const RegularExpressionPattern& other ) const
     {
-        return std::tie( pattern, isCaseSensitive, isExclude, isBoolean, isPlainText )
-               == std::tie( other.pattern, other.isCaseSensitive, isExclude, isBoolean,
-                            isPlainText );
+        return std::tie( pattern, isCaseSensitive, isExclude, isBoolean, isPlainText, isWholeWord )
+               == std::tie( other.pattern, other.isCaseSensitive, other.isExclude, other.isBoolean,
+                            other.isPlainText, other.isWholeWord );
     }
 
   private:

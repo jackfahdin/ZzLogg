@@ -1,6 +1,7 @@
 #include "searchpanel.h"
 #include "configuration.h"
 #include "storagecontext.h"
+#include "iconloader.h"
 #include <QLineEdit>
 #include <QPointer>
 #include <QTemporaryDir>
@@ -56,6 +57,43 @@ private Q_SLOTS:
         QCOMPARE( changed.count(), 1 );
         QCOMPARE( changed.at( 0 ).at( 0 ).toBool(), !before );
         QCOMPARE( searches.count(), 0 );
+    }
+    void wholeWordOptionHasUsableIconAndHelp()
+    {
+        SearchPanel panel( {} );
+        QSignalSpy searches( &panel, &SearchPanel::searchRequested );
+        QSignalSpy changed( &panel, &SearchPanel::wholeWordChanged );
+        QVERIFY(!panel.wholeWordButton()->isChecked());
+        panel.wholeWordButton()->click();
+        QVERIFY(panel.wholeWordButton()->isChecked());
+        QCOMPARE(changed.count(), 1);
+        QCOMPARE(searches.count(), 0);
+        QVERIFY(!panel.wholeWordButton()->accessibleName().isEmpty());
+        QVERIFY(!panel.wholeWordButton()->toolTip().isEmpty());
+        for (bool dark : {false, true}) {
+            QPalette palette;
+            palette.setColor(QPalette::Window, dark ? Qt::black : Qt::white);
+            panel.setPalette(palette);
+            IconLoader icons(&panel);
+            panel.loadIcons(icons);
+            const auto icon = panel.wholeWordButton()->icon();
+            QVERIFY(!icon.isNull());
+            for (int size : {16, 32, 48}) {
+                const auto image = icon.pixmap(size, size).toImage();
+                QVERIFY(!image.isNull());
+                int solidPixels = 0;
+                for (int y = 0; y < image.height(); ++y) {
+                    for (int x = 0; x < image.width(); ++x) {
+                        const auto color = image.pixelColor(x, y);
+                        if (color.alpha() > 200) {
+                            ++solidPixels;
+                            QVERIFY(dark ? color.lightness() > 128 : color.lightness() < 128);
+                        }
+                    }
+                }
+                QVERIFY(solidPixels > 0);
+            }
+        }
     }
     void destroysOwnedContextMenu()
     {

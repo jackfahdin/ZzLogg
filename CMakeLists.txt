@@ -194,6 +194,7 @@ find_package(
   COMPONENTS Core
              Core5Compat
              Widgets
+             Svg
              Concurrent
              Network
   REQUIRED

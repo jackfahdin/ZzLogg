@@ -8,6 +8,8 @@
 #include "crawlerwidget.h"
 #include "documentworkspace.h"
 #include "logdataworker.h"
+#include "logfiltereddata.h"
+#include "searchpanel.h"
 #include "quickfindmux.h"
 #include "savedsearches.h"
 #include "session.h"
@@ -19,6 +21,10 @@ struct WorkspaceCrawlerAccess {};
 
 template <>
 struct CrawlerWidget::access_by<WorkspaceCrawlerAccess> {
+    static LinesCount matches( const CrawlerWidget* crawler )
+    {
+        return crawler->logFilteredData_->getNbMatches();
+    }
     static bool loadingFinished( const CrawlerWidget* crawler )
     {
         return !crawler->loadingInProgress_;
@@ -87,6 +93,55 @@ private Q_SLOTS:
         second->setViewContext("{}");
         QCOMPARE(second->syntaxLanguage(), QString("auto"));
         QCOMPARE(second->findChild<CodeSyntax*>()->definitionName(), QString("JSON"));
+        workspace.closeDocument(0);
+        workspace.closeDocument(0);
+    }
+
+    void wholeWordSearchAndContext()
+    {
+        QTemporaryDir files;
+        QFile file(files.filePath("words.log"));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("ERROR\nMYERROR\nERROR_CODE\nERROR2\n[ERROR]\nerror\n");
+        file.close();
+        auto session = std::make_shared<Session>();
+        WindowSession window(session, "whole-word", 0);
+        SignalMux mux;
+        QuickFindMux quickFind(window.getQuickFindPattern());
+        DocumentWorkspace workspace(window, mux, quickFind);
+        auto* document = workspace.openDocument(file.fileName(), "{\"WW\":true,\"RE\":false}");
+        QVERIFY(document);
+        QTRY_VERIFY(CrawlerWidget::access_by<WorkspaceCrawlerAccess>::loadingFinished(document));
+        auto* panel = document->findChild<SearchPanel*>();
+        QVERIFY(panel);
+        panel->searchRefreshButton()->setChecked(false);
+        panel->searchLineEdit()->setEditText("ERROR");
+        panel->searchButton()->click();
+        QTRY_VERIFY(!panel->stopButton()->isEnabled());
+        QCOMPARE(CrawlerWidget::access_by<WorkspaceCrawlerAccess>::matches(document), 2_lcount);
+        auto* wholeWord = panel->findChild<QToolButton*>("wholeWordButton");
+        QVERIFY(wholeWord);
+        QVERIFY(wholeWord->isChecked());
+        const auto context = document->context()->toString();
+        wholeWord->click();
+        panel->searchButton()->click();
+        QTRY_VERIFY(!panel->stopButton()->isEnabled());
+        QCOMPARE(CrawlerWidget::access_by<WorkspaceCrawlerAccess>::matches(document), 5_lcount);
+        // Same text, different boundary setting must not reuse the wrong cached results.
+        document->setViewContext(context);
+        QVERIFY(wholeWord->isChecked());
+        panel->searchButton()->click();
+        QTRY_VERIFY(!panel->stopButton()->isEnabled());
+        QCOMPARE(CrawlerWidget::access_by<WorkspaceCrawlerAccess>::matches(document), 2_lcount);
+        auto* second = workspace.openDocument(makeLog(files, "second.log"), context);
+        QVERIFY(second);
+        auto* restored = second->findChild<QToolButton*>("wholeWordButton");
+        QVERIFY(restored);
+        QVERIFY(restored->isChecked());
+        second->setViewContext("{}");
+        QVERIFY(!restored->isChecked());
+        workspace.setCurrentIndex(0);
+        QVERIFY(wholeWord->isChecked());
         workspace.closeDocument(0);
         workspace.closeDocument(0);
     }

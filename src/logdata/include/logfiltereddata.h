@@ -221,6 +221,7 @@ class LogFilteredData : public AbstractLogData {
         {
             size_t seed = qHash( std::get<0>( k ).pattern );
 
+            hash_combine( seed, std::get<0>( k ).isWholeWord );
             hash_combine( seed, std::get<0>( k ).isPlainText );
             hash_combine( seed, std::get<0>( k ).isBoolean );
             hash_combine( seed, std::get<0>( k ).isCaseSensitive );

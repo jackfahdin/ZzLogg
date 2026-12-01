@@ -80,6 +80,10 @@ public:
     {
         return matchCaseButton_;
     }
+    QToolButton* wholeWordButton() const
+    {
+        return wholeWordButton_;
+    }
     QToolButton* useRegexpButton() const
     {
         return useRegexpButton_;
@@ -110,6 +114,7 @@ Q_SIGNALS:
     void visibilityChanged( int index );
     void autoRefreshChanged( bool enabled );
     void matchCaseChanged( bool enabled );
+    void wholeWordChanged( bool enabled );
     void regexpChanged( bool enabled );
     void booleanChanged( bool enabled );
 
@@ -132,6 +137,7 @@ private:
     QToolButton* keepSearchResultsButton_ = nullptr;
     QToolButton* stopButton_ = nullptr;
     QToolButton* matchCaseButton_ = nullptr;
+    QToolButton* wholeWordButton_ = nullptr;
     QToolButton* useRegexpButton_ = nullptr;
     QToolButton* inverseButton_ = nullptr;
     QToolButton* booleanButton_ = nullptr;

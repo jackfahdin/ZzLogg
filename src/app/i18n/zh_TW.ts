@@ -422,6 +422,10 @@ nand  兩者不同時符合；nor  兩者都不符合
         <source>Mixed</source>
         <translation>混合</translation>
     </message>
+    <message>
+        <source>Match whole word</source>
+        <translation>全詞匹配</translation>
+    </message>
 </context>
 <context>
     <name>EncodingMenu</name>
@@ -4380,6 +4384,18 @@ Update log and recovery backup:</source>
     <message>
         <source>Lines containing error but not debug.</source>
         <translation>比對包含 error 且不包含 debug 的行。</translation>
+    </message>
+    <message>
+        <source>Match complete words. Letters, digits and underscores are part of a word.</source>
+        <translation>僅匹配完整詞語。字母、數字和底線視為詞的一部分。</translation>
+    </message>
+    <message>
+        <source>ERROR matches ERROR or [ERROR], but not MYERROR or ERROR_CODE.</source>
+        <translation>ERROR 可匹配 ERROR 或 [ERROR]，不會匹配 MYERROR 或 ERROR_CODE。</translation>
+    </message>
+    <message>
+        <source>In combined filters, this applies to every quoted condition.</source>
+        <translation>組合篩選時，對每個引號內的條件生效。</translation>
     </message>
 </context>
 <context>

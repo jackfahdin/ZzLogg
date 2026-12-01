@@ -126,8 +126,15 @@ QString helpCard(const QString& title, const QString& introduction, const QStrin
              example.toHtmlEscaped(), explanation.toHtmlEscaped());
 }
 
-void updateSearchHelp(QToolButton& regexButton, QToolButton& combinationButton)
+void updateSearchHelp(QToolButton& regexButton, QToolButton& combinationButton, QToolButton& wholeWordButton)
 {
+    wholeWordButton.setAccessibleName(QCoreApplication::translate("CrawlerWidget", "Match whole word"));
+    wholeWordButton.setToolTip(QStringLiteral("<qt><b>%1</b><br/>%2<br/>%3<br/>%4</qt>")
+        .arg(wholeWordButton.accessibleName().toHtmlEscaped(),
+             QCoreApplication::translate("SearchHelp", "Match complete words. Letters, digits and underscores are part of a word.").toHtmlEscaped(),
+             QCoreApplication::translate("SearchHelp", "ERROR matches ERROR or [ERROR], but not MYERROR or ERROR_CODE.").toHtmlEscaped(),
+             QCoreApplication::translate("SearchHelp", "In combined filters, this applies to every quoted condition.").toHtmlEscaped()));
+    wholeWordButton.setToolTipDuration(30000);
     regexButton.setAccessibleName(QCoreApplication::translate("CrawlerWidget", "Use regex"));
     const auto regexRows =
         syntaxRow(QStringLiteral(". / .*"), QCoreApplication::translate("SearchHelp", "Any character / any number of characters"))
@@ -235,6 +242,12 @@ SearchPanel::SearchPanel( const QStringList& history, QWidget* parent )
     matchCaseButton_->setFocusPolicy( Qt::NoFocus );
     matchCaseButton_->setContentsMargins( 2, 2, 2, 2 );
 
+    wholeWordButton_ = new SearchOptionButton();
+    wholeWordButton_->setObjectName( QStringLiteral( "wholeWordButton" ) );
+    wholeWordButton_->setCheckable( true );
+    wholeWordButton_->setFocusPolicy( Qt::NoFocus );
+    wholeWordButton_->setContentsMargins( 2, 2, 2, 2 );
+
     useRegexpButton_ = new SearchOptionButton();
     useRegexpButton_->setCheckable( true );
     useRegexpButton_->setFocusPolicy( Qt::NoFocus );
@@ -247,7 +260,7 @@ SearchPanel::SearchPanel( const QStringList& history, QWidget* parent )
     inverseButton_->setContentsMargins( 2, 2, 2, 2 );
 
     booleanButton_ = new SearchOptionButton();
-    updateSearchHelp( *useRegexpButton_, *booleanButton_ );
+    updateSearchHelp( *useRegexpButton_, *booleanButton_, *wholeWordButton_ );
     booleanButton_->setCheckable( true );
     booleanButton_->setFocusPolicy( Qt::NoFocus );
     booleanButton_->setContentsMargins( 2, 2, 2, 2 );
@@ -329,6 +342,7 @@ SearchPanel::SearchPanel( const QStringList& history, QWidget* parent )
 
     searchLineLayout->addWidget( visibilityBox_ );
     searchLineLayout->addWidget( matchCaseButton_ );
+    searchLineLayout->addWidget( wholeWordButton_ );
     searchLineLayout->addWidget( useRegexpButton_ );
     searchLineLayout->addWidget( inverseButton_ );
     searchLineLayout->addWidget( booleanButton_ );
@@ -379,6 +393,7 @@ SearchPanel::SearchPanel( const QStringList& history, QWidget* parent )
              &SearchPanel::visibilityChanged );
     connect( searchRefreshButton_, &QToolButton::toggled, this, &SearchPanel::autoRefreshChanged );
     connect( matchCaseButton_, &QToolButton::toggled, this, &SearchPanel::matchCaseChanged );
+    connect( wholeWordButton_, &QToolButton::toggled, this, &SearchPanel::wholeWordChanged );
     connect( useRegexpButton_, &QToolButton::toggled, this, &SearchPanel::regexpChanged );
     connect( booleanButton_, &QToolButton::toggled, this, &SearchPanel::booleanChanged );
 }
@@ -394,7 +409,7 @@ void SearchPanel::updateHistory( const QStringList& history )
 
 void SearchPanel::retranslateUi()
 {
-    updateSearchHelp( *useRegexpButton_, *booleanButton_ );
+    updateSearchHelp( *useRegexpButton_, *booleanButton_, *wholeWordButton_ );
     visibilityBox_->setItemText(
         0, QCoreApplication::translate( "CrawlerWidget", "Marks and matches" ) );
     visibilityBox_->setItemText( 1, QCoreApplication::translate( "CrawlerWidget", "Marks" ) );
@@ -421,6 +436,7 @@ void SearchPanel::retranslateUi()
 void SearchPanel::loadIcons( IconLoader& icons )
 {
     searchRefreshButton_->setIcon( icons.load( "icons8-search-refresh" ) );
+    wholeWordButton_->setIcon( icons.load( "whole-word" ) );
     useRegexpButton_->setIcon( icons.load( "regex" ) );
     inverseButton_->setIcon( icons.load( "icons8-not-equal" ) );
     booleanButton_->setIcon( icons.load( "icons8-venn-diagram" ) );
