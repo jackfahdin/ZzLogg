@@ -43,7 +43,11 @@
 #include "filteredview.h"
 #include "iconloader.h"
 #include "infoline.h"
+#include <QApplication>
 #include <QCompleter>
+#include <QCursor>
+#include <QTimer>
+#include <QToolTip>
 #include <QCoreApplication>
 #include <QEvent>
 #include <QHBoxLayout>
@@ -63,7 +67,69 @@ namespace {
 // Keep QToolButton's geometry, icons and input handling. Only the checked
 // surface differs from the application's standard tool button appearance.
 class SearchOptionButton final : public QToolButton {
+public:
+    SearchOptionButton()
+    {
+        setMouseTracking(true);
+        tipTimer_.setSingleShot(true);
+        connect(&tipTimer_, &QTimer::timeout, this, [this] {
+            if (!underMouse() || !rect().contains(mapFromGlobal(QCursor::pos()))
+                || !isVisible() || !isEnabled() || toolTip().isEmpty()
+                || !window()->isActiveWindow() || QApplication::activePopupWidget()
+                || QApplication::mouseButtons() != Qt::NoButton) {
+                return;
+            }
+            // Qt hides a tip asynchronously after Leave. Reusing identical text
+            // does not cancel that hide, so let it finish before showing it again.
+            if (!ownsTip_ && QToolTip::isVisible() && QToolTip::text() == toolTip()) {
+                tipTimer_.start(50);
+                return;
+            }
+            QToolTip::showText(QCursor::pos(), toolTip(), this, rect(), toolTipDuration());
+            ownsTip_ = true;
+        });
+    }
+
+    ~SearchOptionButton() override
+    {
+        cancelTip();
+    }
+
 protected:
+    bool event(QEvent* event) override
+    {
+        switch (event->type()) {
+        case QEvent::Enter:
+        case QEvent::MouseButtonRelease:
+            scheduleTip();
+            break;
+        case QEvent::MouseMove:
+            // Count time inside this button, not time since the last tiny movement.
+            if (!QToolTip::isVisible() || QToolTip::text() != toolTip()) scheduleTip();
+            break;
+        case QEvent::ToolTip:
+            // Preserve explicit help requests and Qt's native tooltip contract.
+            tipTimer_.stop();
+            ownsTip_ = !toolTip().isEmpty();
+            break;
+        case QEvent::Leave:
+        case QEvent::Hide:
+        case QEvent::WindowDeactivate:
+        case QEvent::MouseButtonPress:
+        case QEvent::MouseButtonDblClick:
+        case QEvent::Wheel:
+        case QEvent::KeyPress:
+            cancelTip();
+            break;
+        case QEvent::EnabledChange:
+            if (!isEnabled()) cancelTip();
+            break;
+        default:
+            break;
+        }
+        return QToolButton::event(event);
+    }
+
     void paintEvent(QPaintEvent* event) override
     {
         if (!isChecked() || !isEnabled()) {
@@ -107,6 +173,22 @@ protected:
             painter.drawPrimitive(QStyle::PE_FrameFocusRect, focus);
         }
     }
+
+private:
+    void scheduleTip()
+    {
+        if (!tipTimer_.isActive()) tipTimer_.start(250);
+    }
+
+    void cancelTip()
+    {
+        tipTimer_.stop();
+        if (ownsTip_ && QToolTip::text() == toolTip()) QToolTip::hideText();
+        ownsTip_ = false;
+    }
+
+    QTimer tipTimer_;
+    bool ownsTip_ = false;
 };
 
 QString syntaxRow(const QString& syntax, const QString& meaning)
@@ -307,13 +389,13 @@ SearchPanel::SearchPanel( const QStringList& history, QWidget* parent )
 
     setFocusProxy( searchLineEdit_ );
 
-    clearButton_ = new QToolButton();
+    clearButton_ = new SearchOptionButton();
     clearButton_->setObjectName( QStringLiteral( "clearSearchButton" ) );
     clearButton_->setText( QCoreApplication::translate( "CrawlerWidget", "Clear search text" ) );
     clearButton_->setAutoRaise( true );
     clearButton_->setContentsMargins( 2, 2, 2, 2 );
 
-    searchButton_ = new QToolButton();
+    searchButton_ = new SearchOptionButton();
     searchButton_->setObjectName( QStringLiteral( "mainSearchButton" ) );
     searchButton_->setText( QCoreApplication::translate( "CrawlerWidget", "Search" ) );
     searchButton_->setAutoRaise( true );
@@ -328,7 +410,7 @@ SearchPanel::SearchPanel( const QStringList& history, QWidget* parent )
     keepSearchResultsButton_->setCheckable( true );
     keepSearchResultsButton_->setContentsMargins( 2, 2, 2, 2 );
 
-    stopButton_ = new QToolButton();
+    stopButton_ = new SearchOptionButton();
     stopButton_->setAutoRaise( true );
     stopButton_->setEnabled( false );
     stopButton_->setVisible( false );
