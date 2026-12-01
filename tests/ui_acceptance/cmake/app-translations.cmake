@@ -25,6 +25,7 @@ target_include_directories(zzlogg_application_translation_test PRIVATE
   "${PROJECT_SOURCE_DIR}/src/app")
 set_target_properties(zzlogg_application_translation_test PROPERTIES
   AUTOMOC ON AUTORCC ON)
+klogg_copy_ui_runtime_dlls(zzlogg_application_translation_test)
 target_compile_definitions(zzlogg_application_translation_test PRIVATE
   ZZLOGG_UI_CAPTURE_DIR="${CMAKE_CURRENT_BINARY_DIR}/ui-captures")
 add_test(NAME zzlogg_ui.application_translation
