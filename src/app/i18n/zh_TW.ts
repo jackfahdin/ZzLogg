@@ -426,6 +426,14 @@ nand  兩者不同時符合；nor  兩者都不符合
         <source>Match whole word</source>
         <translation>全詞匹配</translation>
     </message>
+    <message>
+        <source>No matches found</source>
+        <translation>未找到符合項目</translation>
+    </message>
+    <message>
+        <source>Searching %1% · %2 matches found</source>
+        <translation>正在搜尋 %1% · 已找到 %2 個符合項目</translation>
+    </message>
 </context>
 <context>
     <name>EncodingMenu</name>

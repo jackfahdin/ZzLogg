@@ -247,6 +247,7 @@ std::vector<QObject*> CrawlerWidget::doGetAllSearchables() const
 // Update the state of the parent
 void CrawlerWidget::doSendAllStateSignals()
 {
+    Q_EMIT searchStatusChanged();
     Q_EMIT newSelection( currentLineNumber_, 0_lcount, 0_lcol, 0_length );
     if ( loadingInProgress_ )
         Q_EMIT loadingProgressed( loadingProgress_ );
@@ -583,8 +584,6 @@ void CrawlerWidget::updateFilteredView( LinesCount nbMatches, int progress,
 {
     LOG_DEBUG << "updateFilteredView received.";
 
-    searchPanel_->searchInfoLine()->show();
-
     if ( progress == 100 ) {
         // Searching done
         printSearchInfoMessage( nbMatches );
@@ -849,7 +848,7 @@ void CrawlerWidget::fileChangedHandler( MonitoredFileStatus status )
     if ( status == MonitoredFileStatus::Truncated ) {
         // Clear all marks (TODO offer the option to keep them)
         logFilteredData_->clearMarks();
-        if ( !searchPanel_->searchInfoLine()->text().isEmpty() ) {
+        if ( searchInfoState_ != SearchInfoState::Empty ) {
             // Invalidate the search
             constexpr auto DropCache = true;
             logFilteredData_->clearSearch( DropCache );
@@ -1585,6 +1584,11 @@ void CrawlerWidget::printSearchInfoMessage( LinesCount nbMatches )
     renderSearchInfoMessage();
 }
 
+int CrawlerWidget::searchStatusProgress() const
+{
+    return searchInfoState_ == SearchInfoState::Progress ? searchInfoProgress_ : -1;
+}
+
 void CrawlerWidget::renderSearchInfoMessage()
 {
     QString text;
@@ -1592,32 +1596,33 @@ void CrawlerWidget::renderSearchInfoMessage()
     case SearchInfoState::Empty:
         break;
     case SearchInfoState::Matches:
-        text = searchInfoMatches_.get() > 1
-                   ? tr( "%1 matches found" ).arg( searchInfoMatches_.get() )
-                   : tr( "%1 match found" ).arg( searchInfoMatches_.get() );
+        if (searchInfoMatches_ == 0_lcount)
+            text = tr("No matches found");
+        else
+            text = searchInfoMatches_.get() > 1
+                       ? tr( "%1 matches found" ).arg( searchInfoMatches_.get() )
+                       : tr( "%1 match found" ).arg( searchInfoMatches_.get() );
         break;
     case SearchInfoState::FileTruncated:
         text = tr( "File truncated on disk" );
         break;
     case SearchInfoState::Progress:
-        text = tr( "Search in progress (%1 %)..." ).arg( searchInfoProgress_ )
-               + ( searchInfoMatches_.get() > 1
-                       ? tr( " %1 matches found so far." ).arg( searchInfoMatches_.get() )
-                       : tr( " %1 match found so far." ).arg( searchInfoMatches_.get() ) );
+        text = tr("Searching %1% · %2 matches found")
+                   .arg(searchInfoProgress_).arg(searchInfoMatches_.get());
         break;
     case SearchInfoState::InvalidExpression:
         text = tr( "Error in expression: %1" ).arg( searchInvalidExpression_->errorString() );
         break;
     }
 
-    searchPanel_->searchInfoLine()->hideGauge();
-    searchPanel_->searchInfoLine()->setPalette(
-        searchInfoState_ == SearchInfoState::InvalidExpression ? ErrorPalette : QPalette{} );
-    searchPanel_->searchInfoLine()->setText( text );
-    searchPanel_->searchInfoLine()->setVisible( !text.isEmpty() );
-    if ( searchInfoState_ == SearchInfoState::Progress ) {
-        searchPanel_->searchInfoLine()->displayGauge( searchInfoProgress_ );
-    }
+    const bool invalid = searchInfoState_ == SearchInfoState::InvalidExpression;
+    searchStatusText_ = invalid ? QString{} : text;
+    auto* error = searchPanel_->searchInfoLine();
+    error->hideGauge();
+    error->setPalette(invalid ? ErrorPalette : QPalette{});
+    error->setText(invalid ? text : QString{});
+    error->setVisible(invalid);
+    Q_EMIT searchStatusChanged();
 }
 
 void CrawlerWidget::retranslateSearchResultTitles()

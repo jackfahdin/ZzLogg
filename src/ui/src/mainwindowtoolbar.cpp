@@ -2,6 +2,8 @@
 #include "mainwindowtext.h"
 #include <QApplication>
 #include <QLabel>
+#include <QHBoxLayout>
+#include <QProgressBar>
 #include <QMenu>
 #include <QStatusBar>
 #include <QToolBar>
@@ -32,6 +34,25 @@ void MainWindow::createToolBars()
     // editor state on the right, language selector rightmost.
     auto* status = statusBar();
     status->setObjectName( QStringLiteral( "mainStatusBar" ) );
+    auto* searchStatus = new QWidget(status);
+    searchStatus->setObjectName(QStringLiteral("searchStatusArea"));
+    auto* searchLayout = new QHBoxLayout(searchStatus);
+    searchLayout->setContentsMargins(6, 0, 6, 0);
+    searchLayout->setSpacing(8);
+    searchStatusProgress_ = new QProgressBar(searchStatus);
+    searchStatusProgress_->setObjectName(QStringLiteral("searchStatusProgress"));
+    searchStatusProgress_->setRange(0, 100);
+    searchStatusProgress_->setTextVisible(false);
+    searchStatusProgress_->setFixedSize(64, 6);
+    searchStatusProgress_->hide();
+    searchStatusLabel_ = new QLabel(searchStatus);
+    searchStatusLabel_->setObjectName(QStringLiteral("searchStatusLabel"));
+    searchStatusLabel_->setTextFormat(Qt::PlainText);
+    // Yield space to the file metadata in narrow windows; full text is in the tooltip.
+    searchStatusLabel_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    searchLayout->addWidget(searchStatusProgress_);
+    searchLayout->addWidget(searchStatusLabel_, 1);
+    status->addWidget(searchStatus, 1);
 
     sizeField = new QLabel();
     sizeField->setObjectName( QStringLiteral( "sizeField" ) );

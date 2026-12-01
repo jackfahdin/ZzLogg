@@ -67,6 +67,7 @@
 #include <QMessageBox>
 #include <QMimeData>
 #include <QProgressDialog>
+#include <QProgressBar>
 #include <QResource>
 #include <QScreen>
 #include <QShortcut>
@@ -199,6 +200,7 @@ MainWindow::MainWindow(WindowSession session, const UiThemeContext* context)
 
     signalMux_.connect( SIGNAL( filteredViewChanged() ), this,
                         SLOT( handleFilteredViewChanged() ) );
+    signalMux_.connect( SIGNAL( searchStatusChanged() ), this, SLOT( updateSearchStatus() ) );
     signalMux_.connect( SIGNAL( languageDisplayChanged() ), this,
                         SLOT( retranslateStatusUi() ) );
 
@@ -1308,6 +1310,7 @@ void MainWindow::closeTab( int index, ActionInitiator initiator )
 void MainWindow::currentDocumentChanged( CrawlerWidget* crawler_widget )
 {
     LOG_DEBUG << "currentDocumentChanged";
+    updateSearchStatus();
 
     if ( crawler_widget ) {
         // New tab is set up with fonts etc...
@@ -1880,6 +1883,18 @@ void MainWindow::updateSyntaxLanguageIndicator()
         }
         languageButton->setText( language );
     }
+}
+
+void MainWindow::updateSearchStatus()
+{
+    const auto* crawler = currentCrawlerWidget();
+    const auto text = crawler ? crawler->searchStatusText() : QString{};
+    const auto progress = crawler ? crawler->searchStatusProgress() : -1;
+    searchStatusLabel_->setText(text);
+    searchStatusLabel_->setToolTip(text);
+    searchStatusProgress_->setVisible(progress >= 0);
+    if (progress >= 0) searchStatusProgress_->setValue(progress);
+    searchStatusProgress_->setAccessibleName(text);
 }
 
 void MainWindow::retranslateStatusUi()

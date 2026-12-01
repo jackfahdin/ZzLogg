@@ -426,6 +426,14 @@ Lines containing error but not debug.</translation>
         <source>Match whole word</source>
         <translation>Match whole word</translation>
     </message>
+    <message>
+        <source>No matches found</source>
+        <translation>No matches found</translation>
+    </message>
+    <message>
+        <source>Searching %1% · %2 matches found</source>
+        <translation>Searching %1% · %2 matches found</translation>
+    </message>
 </context>
 <context>
     <name>EncodingMenu</name>

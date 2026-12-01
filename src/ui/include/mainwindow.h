@@ -67,6 +67,7 @@ class WindowChrome;
 class QAction;
 class QActionGroup;
 class QToolButton;
+class QProgressBar;
 class Session;
 class RecentFiles;
 class HighlightersMenu;
@@ -176,6 +177,7 @@ class MainWindow : public QMainWindow {
 
     // Refresh parent-owned status strings after the current crawler has handled LanguageChange.
     void retranslateStatusUi();
+    void updateSearchStatus();
 
     // Close the tab with the passed index
     void closeTab( int index, ActionInitiator initiator );
@@ -260,6 +262,8 @@ class MainWindow : public QMainWindow {
     QMenu* encodingMenu;
 
     PathLine* infoLine;
+    QLabel* searchStatusLabel_;
+    QProgressBar* searchStatusProgress_;
     QLabel* lineNbField;
     QLabel* sizeField;
     QLabel* dateField;

@@ -308,6 +308,7 @@ SearchPanel::SearchPanel( const QStringList& history, QWidget* parent )
 
     // Construct the Search Info line
     searchInfoLine_ = new InfoLine();
+    searchInfoLine_->hide();
     searchInfoLine_->setFrameStyle( QFrame::StyledPanel );
     searchInfoLine_->setFrameShadow( QFrame::Sunken );
     searchInfoLine_->setLineWidth( 1 );

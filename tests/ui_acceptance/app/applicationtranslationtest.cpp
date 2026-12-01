@@ -11,6 +11,8 @@
 #include "mainwindow.h"
 #include "logmainview.h"
 #include <QScrollBar>
+#include <QStatusBar>
+#include <QProgressBar>
 #include "optionsdialog.h"
 #include "highlightersdialog.h"
 #include "predefinedfiltersdialog.h"
@@ -369,7 +371,7 @@ class ApplicationTranslationTest final : public QObject {
         panel->inverseButton()->setChecked(true);
         panel->searchLineEdit()->setEditText("extra");
         panel->searchButton()->click();
-        QTRY_COMPARE(panel->searchInfoLine()->text(), QString("2 matches found"));
+        QTRY_COMPARE(window.findChild<QLabel*>("searchStatusLabel")->text(), QString("2 matches found"));
         auto* filtered = TranslationCrawlerAccess::searchObject(*crawler);
         QCOMPARE(filtered->getNbLine().get(), 2);
         if (markedTail)
@@ -379,7 +381,7 @@ class ApplicationTranslationTest final : public QObject {
         QCOMPARE(file.write(" extra"), qint64(6));
         file.close();
         QTRY_VERIFY_WITH_TIMEOUT(!reloaded.isEmpty(), 10000);
-        QTRY_COMPARE_WITH_TIMEOUT(panel->searchInfoLine()->text(), QString("1 match found"), 10000);
+        QTRY_COMPARE_WITH_TIMEOUT(window.findChild<QLabel*>("searchStatusLabel")->text(), QString("1 match found"), 10000);
         QCOMPARE(filtered->getNbMatches().get(), 1);
         filtered->setVisibility(LogFilteredData::VisibilityFlags::Matches);
         QCOMPARE(filtered->getNbLine().get(), 1);
@@ -394,7 +396,7 @@ class ApplicationTranslationTest final : public QObject {
         QCOMPARE(file.write("\nERROR\n"), qint64(7));
         file.close();
         QTRY_VERIFY_WITH_TIMEOUT(!reloaded.isEmpty(), 10000);
-        QTRY_COMPARE_WITH_TIMEOUT(panel->searchInfoLine()->text(), QString("2 matches found"), 10000);
+        QTRY_COMPARE_WITH_TIMEOUT(window.findChild<QLabel*>("searchStatusLabel")->text(), QString("2 matches found"), 10000);
         QCOMPARE(filtered->getNbMatches().get(), 2);
         QCOMPARE(filtered->getNbLine().get(), markedTail ? 3 : 2);
     }
@@ -637,6 +639,7 @@ class ApplicationTranslationTest final : public QObject {
     void rendersLayoutsAcrossThemesAndLanguages();
     void rendersAuxiliaryLayoutsAcrossThemesAndLanguages();
     void syntaxDialogTranslatesAndRenders();
+    void searchStatusFollowsActiveDocument();
     void closesLastDocumentAndReopensThroughWorkspace();
     void activatesExistingDocumentInItsOwningWindow();
     void opensAndSearchesLargeLog();
@@ -1143,7 +1146,7 @@ void ApplicationTranslationTest::retranslatesOpenDocumentSearchAndQuickFindContr
     auto* const clearHistory = child<QAction>( *crawler, "clearSearchHistoryAction" );
     auto* const editHistory = child<QAction>( *crawler, "editSearchHistoryAction" );
     auto* const saveFilter = child<QAction>( *crawler, "saveAsPredefinedFilterAction" );
-    auto* const searchInfo = crawler->findChild<InfoLine*>();
+    auto* const searchInfo = window.findChild<QLabel*>("searchStatusLabel");
     auto* const quickFind = child<QuickFindWidget>( window, "quickFindWidget" );
 
     QVERIFY( searchEdit );
@@ -1335,6 +1338,8 @@ void ApplicationTranslationTest::retranslatesCrawlerSemanticSearchStatus()
     auto* const searchEdit = child<QComboBox>( *crawler, "mainSearchEdit" );
     auto* const searchButton = child<QToolButton>( *crawler, "mainSearchButton" );
     auto* const searchInfo = crawler->findChild<InfoLine*>();
+    auto* const searchStatus = window.findChild<QLabel*>("searchStatusLabel");
+    QVERIFY(searchStatus);
     auto* const filteredResultsTabs = child<QTabWidget>( *crawler, "filteredResultsTabs" );
     QVERIFY( searchInfo );
 
@@ -1374,7 +1379,7 @@ void ApplicationTranslationTest::retranslatesCrawlerSemanticSearchStatus()
     regexpButton->setChecked( false );
     searchEdit->setCurrentText( QStringLiteral( "matching" ) );
     searchButton->click();
-    QTRY_COMPARE_WITH_TIMEOUT( searchInfo->text(), QStringLiteral( "2 matches found" ), 5000 );
+    QTRY_COMPARE_WITH_TIMEOUT( searchStatus->text(), QStringLiteral( "2 matches found" ), 5000 );
     const QWidget* const existingResults = filteredResultsTabs->currentWidget();
     LogFilteredData* const existingSearchObject
         = TranslationCrawlerAccess::searchObject( *crawler );
@@ -1384,8 +1389,8 @@ void ApplicationTranslationTest::retranslatesCrawlerSemanticSearchStatus()
     QVERIFY( initialInterruptCount.toULongLong() > 0 );
     QSignalSpy searchProgressed{ existingSearchObject, &LogFilteredData::searchProgressed };
     TranslationCrawlerAccess::publishActiveSearchProgress( *crawler, 2_lcount, 37 );
-    QTRY_COMPARE( searchInfo->text(),
-                  QStringLiteral( "Search in progress (37 %)... 2 matches found so far." ) );
+    QTRY_COMPARE( searchStatus->text(),
+                  QStringLiteral( "Searching 37% · 2 matches found" ) );
     const int activeSearchState = TranslationCrawlerAccess::searchState( *crawler );
     QToolButton* const stopButton = TranslationCrawlerAccess::stopButton( *crawler );
     QToolButton* const clearButton = TranslationCrawlerAccess::clearButton( *crawler );
@@ -1399,8 +1404,8 @@ void ApplicationTranslationTest::retranslatesCrawlerSemanticSearchStatus()
     QCOMPARE( MainWindow::installLanguage( QStringLiteral( "zh_TW" ) ), 0 );
     QCoreApplication::sendPostedEvents();
     QCoreApplication::processEvents();
-    QTRY_COMPARE( searchInfo->text(),
-                  QStringLiteral( "正在搜尋（37 %）... 到目前為止已找到 2 個符合項目。" ) );
+    QTRY_COMPARE( searchStatus->text(),
+                  QStringLiteral( "正在搜尋 37% · 已找到 2 個符合項目" ) );
     QCOMPARE( filteredResultsTabs->currentWidget(), existingResults );
     QCOMPARE( searchEdit->currentText(), QStringLiteral( "matching" ) );
     QCOMPARE( TranslationCrawlerAccess::searchObject( *crawler ), existingSearchObject );
@@ -1550,7 +1555,7 @@ void ApplicationTranslationTest::retranslatesExistingMainWindowChromeWithoutChan
 
     auto* const searchEdit = child<QComboBox>( *crawler, "mainSearchEdit" );
     auto* const searchButton = child<QToolButton>( *crawler, "mainSearchButton" );
-    auto* const searchInfo = crawler->findChild<InfoLine*>();
+    auto* const searchInfo = window.findChild<QLabel*>("searchStatusLabel");
     QVERIFY( searchInfo );
     searchEdit->setCurrentText( QStringLiteral( "matching" ) );
     searchButton->click();
@@ -1902,6 +1907,146 @@ void ApplicationTranslationTest::rendersLayoutsAcrossThemesAndLanguages()
     }
 }
 
+void ApplicationTranslationTest::searchStatusFollowsActiveDocument()
+{
+    auto* previousStyle = QApplication::style();
+    const auto previousPalette = QApplication::palette();
+    const auto previousFluent = qApp->property("zzlogg.fluentUi");
+    previousStyle->setParent(nullptr);
+    auto& theme = testTheme();
+    const auto previousMode = theme.mode();
+    auto restore = qScopeGuard([&] {
+        theme.setMode(previousMode);
+        QApplication::setStyle(previousStyle);
+        QApplication::setPalette(previousPalette);
+        qApp->setProperty("zzlogg.fluentUi", previousFluent);
+        MainWindow::installLanguage("en");
+    });
+    theme.setMode(ZzFluentUI::ZzThemeMode::Light);
+    qApp->setProperty("zzlogg.fluentUi", true);
+    QApplication::setStyle(new ZzFluentUI::ZzFluentStyle(&theme));
+    QCOMPARE(MainWindow::installLanguage("en"), 0);
+    QTemporaryDir logs;
+    for (const auto& name : {"first.log", "second.log"}) {
+        QFile file(logs.filePath(name));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("ERROR first\nINFO second\nERROR third\n");
+    }
+    MainWindow window(WindowSession(std::make_shared<Session>(), "search-status", 0), {testTheme()});
+    window.resize(1100, 720);
+    window.show();
+    window.loadFileNonInteractive(logs.filePath("first.log"));
+    auto* tabs = window.findChild<DocumentWorkspace*>("documentTabs");
+    QVERIFY(tabs);
+    auto* first = tabs->currentDocument();
+    QVERIFY(first);
+    QTRY_VERIFY(TranslationCrawlerAccess::loadingFinished(*first));
+    auto* panel = first->findChild<SearchPanel*>();
+    QVERIFY(panel);
+    auto* status = window.findChild<QLabel*>("searchStatusLabel");
+    auto* progress = window.findChild<QProgressBar*>("searchStatusProgress");
+    QVERIFY(status && progress);
+    QVERIFY(window.statusBar()->isAncestorOf(status));
+    QVERIFY(status->text().isEmpty());
+    QVERIFY(progress->isHidden());
+    panel->useRegexpButton()->setChecked(false);
+    panel->booleanButton()->setChecked(false);
+    panel->inverseButton()->setChecked(false);
+    QCoreApplication::processEvents();
+    const auto inputWidth = panel->searchLineEdit()->width();
+    panel->searchLineEdit()->setEditText("ERROR");
+    panel->searchButton()->click();
+    QTRY_COMPARE(status->text(), QString("2 matches found"));
+    QVERIFY(status->isVisible());
+    QVERIFY(panel->searchInfoLine()->isHidden());
+    QTRY_COMPARE(panel->searchLineEdit()->width(), inputWidth);
+    QCOMPARE(status->toolTip(), status->text());
+    QVERIFY(status->mapTo(window.statusBar(), QPoint{}).x() < 20);
+    window.statusBar()->showMessage("Temporary menu help");
+    window.statusBar()->clearMessage();
+    QVERIFY(status->isVisible());
+    QCOMPARE(status->text(), QString("2 matches found"));
+
+    window.loadFileNonInteractive(logs.filePath("second.log"));
+    auto* second = tabs->currentDocument();
+    QVERIFY(second && second != first);
+    QTRY_VERIFY(TranslationCrawlerAccess::loadingFinished(*second));
+    QVERIFY(status->text().isEmpty());
+    TranslationCrawlerAccess::publishActiveSearchProgress(*first, 1_lcount, 37);
+    QCoreApplication::processEvents();
+    QVERIFY(status->text().isEmpty());
+    tabs->setCurrentWidget(first);
+    QTRY_COMPARE(progress->value(), 37);
+    QVERIFY(progress->isVisible());
+    QVERIFY(panel->searchInfoLine()->isHidden());
+    QVERIFY(status->text().contains("37%"));
+    QCOMPARE(MainWindow::installLanguage("zh_CN"), 0);
+    QTRY_VERIFY(status->text().contains(QString::fromUtf8("正在搜索")));
+    QVERIFY(status->text().contains("37%"));
+    const auto captureDir = QDir(QStringLiteral(ZZLOGG_UI_CAPTURE_DIR)).filePath(QGuiApplication::platformName());
+    QVERIFY(QDir().mkpath(captureDir));
+    QVERIFY(window.grab().save(captureDir + "/search-statusbar-progress.png"));
+    // A large count must not force the window wider or displace metadata.
+    TranslationCrawlerAccess::publishActiveSearchProgress(*first, LinesCount{1234567890}, 45);
+    window.resize(800, 600);
+    QCoreApplication::processEvents();
+    QTRY_VERIFY(status->text().contains("1234567890"));
+    QCOMPARE(window.width(), 800);
+    auto* encoding = window.findChild<QLabel*>("encodingField");
+    QVERIFY(encoding && encoding->isVisible());
+    QVERIFY(window.rect().contains(encoding->mapTo(&window, encoding->rect().bottomRight())));
+    QCOMPARE(status->toolTip(), status->text());
+    window.resize(1100, 720);
+    TranslationCrawlerAccess::publishActiveSearchProgress(*first, 2_lcount, 100);
+    QTRY_VERIFY(progress->isHidden());
+    QTRY_COMPARE(status->text(), QString::fromUtf8("找到2个匹配"));
+    QTRY_VERIFY(status->mapTo(window.statusBar(), QPoint{}).x() < 20);
+    QVERIFY(window.grab().save(captureDir + "/search-statusbar.png"));
+    theme.setMode(ZzFluentUI::ZzThemeMode::Dark);
+    QCoreApplication::processEvents();
+    QVERIFY(window.grab().save(captureDir + "/search-statusbar-dark.png"));
+    theme.setMode(ZzFluentUI::ZzThemeMode::Light);
+
+    panel->useRegexpButton()->setChecked(true);
+    panel->searchLineEdit()->setEditText("[");
+    panel->searchButton()->click();
+    QTRY_VERIFY(panel->searchInfoLine()->isVisible());
+    QVERIFY(panel->searchInfoLine()->text().contains(QString::fromUtf8("表达式错误")));
+    QVERIFY(status->text().isEmpty());
+    QVERIFY(progress->isHidden());
+    panel->useRegexpButton()->setChecked(false);
+    panel->searchLineEdit()->setEditText("absent");
+    panel->searchButton()->click();
+    QTRY_COMPARE(status->text(), QString::fromUtf8("未找到匹配"));
+    QVERIFY(panel->searchInfoLine()->isHidden());
+    panel->clearButton()->click();
+    // Clearing the input alone preserves the existing result, as before.
+    panel->searchButton()->click();
+    QTRY_VERIFY(status->text().isEmpty());
+    QVERIFY(progress->isHidden());
+    tabs->setCurrentWidget(second);
+    auto* secondPanel = second->findChild<SearchPanel*>();
+    QVERIFY(secondPanel);
+    secondPanel->useRegexpButton()->setChecked(false);
+    secondPanel->booleanButton()->setChecked(false);
+    secondPanel->inverseButton()->setChecked(false);
+    secondPanel->searchLineEdit()->setEditText("INFO");
+    secondPanel->searchButton()->click();
+    QTRY_COMPARE(status->text(), QString::fromUtf8("找到1个匹配"));
+    tabs->setCurrentWidget(first);
+    QVERIFY(status->text().isEmpty());
+    TranslationCrawlerAccess::publishActiveSearchProgress(*first, 1_lcount, 37);
+    QTRY_VERIFY(progress->isVisible());
+    tabs->closeDocument(tabs->indexOf(first));
+    QCOMPARE(tabs->currentDocument(), second);
+    QTRY_COMPARE(status->text(), QString::fromUtf8("找到1个匹配"));
+    QVERIFY(progress->isHidden());
+    tabs->closeDocument(0);
+    QVERIFY(status->text().isEmpty());
+    QVERIFY(progress->isHidden());
+    QCOMPARE(MainWindow::installLanguage("en"), 0);
+}
+
 void ApplicationTranslationTest::syntaxDialogTranslatesAndRenders()
 {
     auto* previousStyle = QApplication::style();
@@ -2098,7 +2243,7 @@ void ApplicationTranslationTest::searchesThroughExtractedPanel()
     QSignalSpy requests(panel, &SearchPanel::searchRequested);
     QTest::keyClick(panel->searchLineEdit(), Qt::Key_Return);
     QCOMPARE(requests.count(), 1);
-    QTRY_COMPARE(panel->searchInfoLine()->text(),
+    QTRY_COMPARE(window.findChild<QLabel*>("searchStatusLabel")->text(),
                  matches == 1 ? QString("1 match found") : QString("%1 matches found").arg(matches));
     auto* results = crawler->resultsTabs();
     QCOMPARE(results->count(), 1);
@@ -2110,7 +2255,7 @@ void ApplicationTranslationTest::searchesThroughExtractedPanel()
     panel->searchLineEdit()->setEditText("alpha");
     panel->searchButton()->click();
     QCOMPARE(requests.count(), 2);
-    QTRY_COMPARE(panel->searchInfoLine()->text(), QString("2 matches found"));
+    QTRY_COMPARE(window.findChild<QLabel*>("searchStatusLabel")->text(), QString("2 matches found"));
     QCOMPARE(results->count(), 2);
     results->setCurrentIndex(0);
     QCOMPARE(results->currentWidget(), original.data());
@@ -2121,19 +2266,19 @@ void ApplicationTranslationTest::searchesThroughExtractedPanel()
     panel->clearButton()->click();
     QVERIFY(panel->searchLineEdit()->currentText().isEmpty());
     QCOMPARE(requests.count(), 2);
-    QCOMPARE(panel->searchInfoLine()->text(), QString("2 matches found"));
+    QCOMPARE(window.findChild<QLabel*>("searchStatusLabel")->text(), QString("2 matches found"));
     panel->searchRefreshButton()->setChecked(true);
     panel->searchLineEdit()->setEditText("alpha");
     panel->searchButton()->click();
-    QTRY_COMPARE(panel->searchInfoLine()->text(), QString("2 matches found"));
+    QTRY_COMPARE(window.findChild<QLabel*>("searchStatusLabel")->text(), QString("2 matches found"));
     QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Append));
     QCOMPARE(file.write("ERROR alpha\n"), qint64(12));
     file.close();
     QTRY_COMPARE_WITH_TIMEOUT(TranslationCrawlerAccess::searchObject(*crawler)->getNbLine().get(), 3, 10000);
     // The worker updates data before its queued UI notification is delivered.
-    QTRY_VERIFY(panel->searchInfoLine()->text().endsWith("matches found")
-                && panel->searchInfoLine()->text() != QString("2 matches found"));
-    QCOMPARE(panel->searchInfoLine()->text(), QString("3 matches found"));
+    QTRY_VERIFY(window.findChild<QLabel*>("searchStatusLabel")->text().endsWith("matches found")
+                && window.findChild<QLabel*>("searchStatusLabel")->text() != QString("2 matches found"));
+    QCOMPARE(window.findChild<QLabel*>("searchStatusLabel")->text(), QString("3 matches found"));
 }
 
 void ApplicationTranslationTest::opensAndSearchesLargeLog()
@@ -2182,7 +2327,7 @@ void ApplicationTranslationTest::opensAndSearchesLargeLog()
     QVERIFY(crawler->findChild<SearchPanel*>("searchPanel"));
     auto* edit = crawler->findChild<QComboBox*>("mainSearchEdit");
     auto* button = crawler->findChild<QToolButton*>("mainSearchButton");
-    auto* info = crawler->findChild<InfoLine*>();
+    auto* info = window.findChild<QLabel*>("searchStatusLabel");
     QVERIFY(edit);
     QVERIFY(button);
     QVERIFY(info);

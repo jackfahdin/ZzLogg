@@ -43,6 +43,8 @@ The main window has three working areas:
 
 A search lists matching lines in the filtered view and marks them with red circles in both views. Select a result to locate it in the original log. Use the right-hand overview to see where matches occur throughout the file.
 
+Search progress and match counts appear on the left of the bottom status bar and follow the active file tab. Expression errors remain next to the search field.
+
 <a name="exploring-log-files"></a>
 
 ## Exploring log files

@@ -93,6 +93,8 @@ public:
     QString syntaxDefinitionName() const;
     QStringList syntaxPreview() const;
     void applySyntaxThemes();
+    QString searchStatusText() const { return searchStatusText_; }
+    int searchStatusProgress() const;
 
 
     // Get the line number of the first line displayed.
@@ -166,6 +168,7 @@ protected:
 
 Q_SIGNALS:
     void syntaxDefinitionChanged();
+    void searchStatusChanged();
     // Sent to signal the client load has progressed,
     // passing the completion percentage.
     void loadingProgressed( int progress );
@@ -422,6 +425,7 @@ private:
     // Current number of matches
     LinesCount nbMatches_;
 
+    QString searchStatusText_;
     SearchInfoState searchInfoState_ = SearchInfoState::Empty;
     LinesCount searchInfoMatches_ = 0_lcount;
     int searchInfoProgress_ = 0;
