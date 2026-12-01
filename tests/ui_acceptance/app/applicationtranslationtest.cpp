@@ -1986,12 +1986,19 @@ void ApplicationTranslationTest::searchStatusFollowsActiveDocument()
     const auto captureDir = QDir(QStringLiteral(ZZLOGG_UI_CAPTURE_DIR)).filePath(QGuiApplication::platformName());
     QVERIFY(QDir().mkpath(captureDir));
     QVERIFY(window.grab().save(captureDir + "/search-statusbar-progress.png"));
-    // A large count must not force the window wider or displace metadata.
-    TranslationCrawlerAccess::publishActiveSearchProgress(*first, LinesCount{1234567890}, 45);
+    // Native fonts/styles may impose a minimum width above 800 (e.g. on Windows).
+    // A large count must not grow that settled width or displace metadata.
     window.resize(800, 600);
     QCoreApplication::processEvents();
+    const auto narrowWidth = window.width();
+    auto* searchArea = window.findChild<QWidget*>("searchStatusArea");
+    QVERIFY(searchArea);
+    const auto minimumSearchWidth = searchArea->minimumSizeHint().width();
+    TranslationCrawlerAccess::publishActiveSearchProgress(*first, LinesCount{1234567890}, 45);
+    QCoreApplication::processEvents();
     QTRY_VERIFY(status->text().contains("1234567890"));
-    QCOMPARE(window.width(), 800);
+    QCOMPARE(window.width(), narrowWidth);
+    QCOMPARE(searchArea->minimumSizeHint().width(), minimumSearchWidth);
     auto* encoding = window.findChild<QLabel*>("encodingField");
     QVERIFY(encoding && encoding->isVisible());
     QVERIFY(window.rect().contains(encoding->mapTo(&window, encoding->rect().bottomRight())));
