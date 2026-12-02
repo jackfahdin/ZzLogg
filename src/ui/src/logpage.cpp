@@ -1,3 +1,5 @@
+#include <ZzFluentUI/ZzControlAppearance.h>
+
 #include "logpage.h"
 #include "searchpanel.h"
 #include <QTabWidget>
@@ -14,6 +16,8 @@ void LogPage::compose( QWidget* mainView, SearchPanel* searchPanel, QWidget* fir
     auto* bottomWindow = new QWidget;
     bottomWindow->setContentsMargins( 2, 0, 2, 0 );
     resultsTabs_ = new QTabWidget;
+    ZzFluentUI::ZzControlAppearance::setTabBarAppearance(
+        resultsTabs_->tabBar(), ZzFluentUI::ZzTabBarAppearance::PivotSlide );
     resultsTabs_->setObjectName( QStringLiteral( "filteredResultsTabs" ) );
     resultsTabs_->setTabsClosable( true );
     resultsTabs_->addTab( firstResults, "" );

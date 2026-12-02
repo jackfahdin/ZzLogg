@@ -17,6 +17,8 @@
  * along with glogg.  If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include <ZzFluentUI/ZzControlAppearance.h>
+
 #include "tabbedcrawlerwidget.h"
 
 #include <QApplication>
@@ -101,6 +103,8 @@ TabbedCrawlerWidget::TabbedCrawlerWidget()
         myTabBar_.setStyleSheet( tabStyle.append( tabCloseButtonStyle ) );
     }
     setTabBar( &myTabBar_ );
+    ZzFluentUI::ZzControlAppearance::setTabBarAppearance(
+        &myTabBar_, ZzFluentUI::ZzTabBarAppearance::PivotSlide );
     updateTabBarVisibility();
 
     myTabBar_.setContextMenuPolicy( Qt::CustomContextMenu );

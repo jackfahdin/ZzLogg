@@ -36,6 +36,8 @@
  * along with klogg.  If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include <ZzFluentUI/ZzControlAppearance.h>
+
 #include <QColorDialog>
 #include <QEvent>
 #include <QKeySequenceEdit>
@@ -110,6 +112,8 @@ OptionsDialog::OptionsDialog( QWidget* parent )
     : QDialog( parent )
 {
     setupUi( this );
+    ZzFluentUI::ZzControlAppearance::setTabBarAppearance(
+        tabWidget->tabBar(), ZzFluentUI::ZzTabBarAppearance::PivotSlide );
     setWindowTitle( tr( "%1 preferences" ).arg( QApplication::applicationDisplayName() ) );
 
     storageLocationPage_ = new StorageLocationPage{ tabWidget };

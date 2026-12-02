@@ -36,6 +36,8 @@
  * along with klogg.  If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include <ZzFluentUI/ZzControlAppearance.h>
+
 #include <QEvent>
 #include <QFileDialog>
 #include <QTimer>
@@ -62,6 +64,8 @@ HighlightersDialog::HighlightersDialog( QWidget* parent )
     : QDialog( parent )
 {
     setupUi( this );
+    ZzFluentUI::ZzControlAppearance::setTabBarAppearance(
+        tabWidget->tabBar(), ZzFluentUI::ZzTabBarAppearance::PivotSlide );
 
     highlighterSetEdit_ = new HighlighterSetEdit( this );
     highlighterSetEdit_->setSizePolicy( QSizePolicy::Expanding, QSizePolicy::Expanding );
