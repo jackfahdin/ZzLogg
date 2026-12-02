@@ -2,8 +2,6 @@
 
 ZzLogg 是一款跨平台桌面日志查看工具，用于浏览、跟随、过滤和搜索大型或复杂日志文件。它直接从磁盘读取文件，将搜索结果与原始日志同时呈现，支持正则表达式、布尔搜索表达式和文件持续追加时的实时跟随。
 
-当前源码仓库：[github.com/jackfahdin/ZzLogg](https://github.com/jackfahdin/ZzLogg)。
-
 ![ZzLogg 主窗口](website/static/screenshots/mainwindow.png)
 
 ## 文档导航
@@ -76,6 +74,7 @@ ZzPureTools 及其框架依赖采用静态链接，Qt 和编译器运行库采�
 
 ## 来源与许可
 
-ZzLogg 源自 [klogg](https://github.com/variar/klogg)，而 klogg 源自 [glogg](https://github.com/nickbnf/glogg)。本项目保留 Anton Filimonov、Nicolas Bonnefon 及其他贡献者的成果与署名。
+ZzLogg 源自 [klogg](https://github.com/variar/klogg)，klogg 源自 [glogg](https://github.com/nickbnf/glogg)。
+本项目保留 Anton Filimonov、Nicolas Bonnefon 及其他贡献者的成果与署名。
 
 ZzLogg 是自由软件，遵循 GNU 通用公共许可证第 3 版或更新版本（GPLv3+）。完整许可和附加声明见 [COPYING](COPYING) 与 [NOTICE](NOTICE)。
