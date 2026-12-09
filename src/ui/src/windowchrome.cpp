@@ -1,5 +1,6 @@
 #include "windowchrome.h"
 #include "log.h"
+#include "windowstatetrace.h"
 
 #include <exception>
 #include <utility>
@@ -94,9 +95,13 @@ WindowChrome::WindowChrome(QMainWindow& window, UiThemeContext context,
         menu_ = title->menuBar();
         agent_ = std::move(agent);
         connect(title.get(), &ZzFluentUI::ZzFluentTitleBar::minimizeRequested,
-                this, [&window] { window.showMinimized(); });
+                this, [&window] {
+                    logWindowAction( window, "button-minimize" );
+                    window.showMinimized();
+                });
         connect(title.get(), &ZzFluentUI::ZzFluentTitleBar::maximizeRestoreRequested,
                 this, [&window] {
+                    logWindowAction( window, window.isMaximized() ? "button-restore" : "button-maximize" );
                     window.isMaximized() ? window.showNormal() : window.showMaximized();
                 });
         connect(title.get(), &ZzFluentUI::ZzFluentTitleBar::closeRequested,
@@ -196,6 +201,7 @@ void WindowChrome::setAlwaysOnTop( bool requested )
     if ( window_.isNull() || titleBar_.isNull() ) {
         return;
     }
+    logWindowAction( *window_, requested ? "enable-always-on-top" : "disable-always-on-top" );
     if ( agent_ ) {
         // The WindowKit backend updates the flag at the QWindow/native level:
         // a visible window never goes through QWidget's hide/recreate cycle.

@@ -148,6 +148,7 @@ target_link_libraries(
 )
 
 if(WIN32)
+  target_sources(klogg_ui PRIVATE src/windowstatetrace.cpp)
   target_link_libraries(klogg_ui PUBLIC user32)
 endif()
 target_sources(klogg_ui PRIVATE
