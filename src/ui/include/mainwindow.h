@@ -52,6 +52,7 @@
 
 #include "configuration.h"
 #include "uithemecontext.h"
+#include "windowstatetrace.h"
 
 class WindowChrome;
 #include "crawlerwidget.h"
@@ -104,6 +105,9 @@ class MainWindow : public QMainWindow {
     void loadFileNonInteractive( const QString& file_name );
 
   protected:
+#ifdef Q_OS_WIN
+    bool nativeEvent( const QByteArray& eventType, void* message, qintptr* result ) override;
+#endif
     void closeEvent( QCloseEvent* event ) override;
     void changeEvent( QEvent* event ) override;
 
@@ -114,6 +118,9 @@ class MainWindow : public QMainWindow {
     bool event( QEvent* event ) override;
 
   private:
+#ifdef Q_OS_WIN
+    WindowStateTrace windowStateTrace_;
+#endif
     friend class KloggApp;
     bool canCommitApplicationExit() const;
     bool commitPreparedApplicationExit();

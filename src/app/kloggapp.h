@@ -287,6 +287,7 @@ class KloggApp : public QApplication {
         }
 
         auto window = newWindow( { session_, generateIdFromUuid(), nextWindowIndex() } );
+        logWindowAction( *window, "restore-new-window-geometry" );
         window->restoreGeometry( geometry );
 
         return window;

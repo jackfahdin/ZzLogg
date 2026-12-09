@@ -254,6 +254,7 @@ void MainWindow::reloadGeometry()
 {
     QByteArray geometry;
 
+    logWindowAction( *this, "restore-session-geometry" );
     session_.restoreGeometry( &geometry );
     restoreGeometry( geometry );
 }
@@ -699,13 +700,22 @@ void MainWindow::updateShortcuts()
                                       } );
     ShortcutAction::registerShortcut( shortcuts, shortcuts_, this, Qt::WindowShortcut,
                                       ShortcutAction::MainWindowFullScreen,
-                                      [ this ] { this->showFullScreen(); } );
+                                      [ this ] {
+                                          logWindowAction( *this, "shortcut-fullscreen" );
+                                          showFullScreen();
+                                      } );
     ShortcutAction::registerShortcut( shortcuts, shortcuts_, this, Qt::WindowShortcut,
                                       ShortcutAction::MainWindowMax,
-                                      [ this ] { this->showMaximized(); } );
+                                      [ this ] {
+                                          logWindowAction( *this, "shortcut-maximize" );
+                                          showMaximized();
+                                      } );
     ShortcutAction::registerShortcut( shortcuts, shortcuts_, this, Qt::WindowShortcut,
                                       ShortcutAction::MainWindowMin,
-                                      [ this ] { this->showMinimized(); } );
+                                      [ this ] {
+                                          logWindowAction( *this, "shortcut-minimize" );
+                                          showMinimized();
+                                      } );
 
     auto setShortcuts = [ &shortcuts ]( auto* action, const auto& actionName ) {
         action->setShortcuts( ShortcutAction::shortcutKeys( actionName, shortcuts ) );
@@ -1358,6 +1368,7 @@ void MainWindow::loadFileNonInteractive( const QString& file_name )
     // Qt 5.3 / Gnome / Linux
     // Qt 5.11 / Win10
 #ifdef Q_OS_WIN
+    logWindowAction( *this, isMaximized_ ? "open-file-maximize" : "open-file-restore" );
     const auto isMaximized = isMaximized_;
 
     if ( isMaximized ) {
@@ -1474,10 +1485,24 @@ void MainWindow::closeEvent( QCloseEvent* event )
     }
 }
 
+#ifdef Q_OS_WIN
+bool MainWindow::nativeEvent( const QByteArray& eventType, void* message, qintptr* result )
+{
+    windowStateTrace_.nativeMessage( *this, message );
+    return QMainWindow::nativeEvent( eventType, message, result );
+}
+#endif
+
 // Minimize handling the application
 void MainWindow::changeEvent( QEvent* event )
 {
     if ( event->type() == QEvent::WindowStateChange ) {
+#ifdef Q_OS_WIN
+        LOG_INFO << "[window-state] hwnd=" << Qt::hex << internalWinId() << Qt::dec
+                 << " event=qt-state-changed oldQt="
+                 << static_cast<QWindowStateChangeEvent*>( event )->oldState()
+                 << " newQt=" << windowState();
+#endif
         isMaximized_ = windowState().testFlag( Qt::WindowMaximized );
 
         if ( this->windowState() & Qt::WindowMinimized ) {
@@ -1644,6 +1669,7 @@ bool MainWindow::loadFile( const QString& fileName, bool followFile )
         LOG_WARNING << "File request rejected while application exit is prepared: " << fileName;
         return false;
     }
+    logWindowAction( *this, "open-file" );
     LOG_DEBUG << "loadFile ( " << fileName.toStdString() << " )";
 
     // First check if the file is already open...
