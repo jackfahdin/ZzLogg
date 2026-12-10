@@ -140,7 +140,8 @@ int wmain(int argc,wchar_t** argv) {
             check(read(root/L"notes.txt")=="user notes","Unknown file changed");
         }
         {
-            const auto root=base/L"recovery/app",stage=base/L"recovery/stage",data=base/L"recovery/data";
+            const auto recoveryDir=base/L"recovery";
+            const auto root=recoveryDir/L"app",stage=recoveryDir/L"stage",data=recoveryDir/L"data";
             fs::create_directories(root);fs::create_directories(stage/L"payload");fs::create_directories(data);
             fs::copy_file(restart,root/L"ZzLogg.exe");
             put(root/L"obsolete.dll","old library");put(root/L"user.log","keep");
@@ -150,7 +151,8 @@ int wmain(int argc,wchar_t** argv) {
             DWORD code=0;GetExitCodeProcess(interrupted.get(),&code);check(code==77,"Crash fault did not fire");
             fs::remove(root/L"ZzLogg.exe"); // Recovery must work even when the GUI cannot start.
             auto recovery=launch(helper,{L"--recover",root.wstring(),stage.wstring(),data.wstring()},stage);
-            check(WaitForSingleObject(recovery.get(),15000)==WAIT_OBJECT_0,"Standalone recovery did not exit");
+            const auto wait=WaitForSingleObject(recovery.get(),15000);
+            check(wait==WAIT_OBJECT_0,"Standalone recovery did not exit: "+read(stage/L"recovery.log"));
             GetExitCodeProcess(recovery.get(),&code);check(code==0,"Standalone recovery failed: "+read(stage/L"recovery.log"));
             check(hashFile(root/L"ZzLogg.exe")==hashFile(restart),"Standalone recovery restored wrong executable");
             check(awaitFile(root/L"restarted"),"Recovered application did not restart");

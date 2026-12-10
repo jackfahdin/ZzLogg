@@ -517,7 +517,9 @@ private Q_SLOTS:
             QVERIFY( secondCase );
             firstCase->setChecked( false );
             secondCase->setChecked( true );
+            workspace.setCurrentWidget( first );
             workspace.findChild<CrawlerTabBar*>()->moveTab( 1, 0 );
+            QCOMPARE( workspace.currentDocument(), first );
             workspace.saveDocuments( QByteArray( "geometry" ) );
             const auto saved = SessionInfo::get().openFiles( id );
             QCOMPARE( saved.size(), size_t( 2 ) );

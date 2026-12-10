@@ -257,7 +257,8 @@ private Q_SLOTS:
         CodeSyntax syntax([&](quint64) { ++reads; return QString("int value = 42;"); },
                           [&] { return count; });
         syntax.setLanguage("cpp");
-        QTRY_VERIFY_WITH_TIMEOUT(!syntax.formats(count - 1, false).isEmpty(), 10000);
+        // Building the initial 100k-line index takes longer on Intel macOS runners.
+        QTRY_VERIFY_WITH_TIMEOUT(!syntax.formats(count - 1, false).isEmpty(), 60000);
         reads = 0;
         ++count;
         syntax.invalidateFrom(count - 2);
